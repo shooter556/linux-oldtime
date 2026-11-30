@@ -1,0 +1,102 @@
+# Linux 0.96c.pl1 helper (bash 1.12) for the installed 0.95 hard disk system.
+# Written by mkk096c.sh on the host. Read it from k096c.flp in drive B:
+#   dd if=/dev/PS1 of=/tmp/k bs=1024 count=@SCRIPT_N@
+FD=/dev/PS1
+SRC=/usr/src/linux
+G=/usr/lib/gcc-lib/i386-linux/2.2.2d
+
+usage() {
+  echo "usage: sh /tmp/k unpack|build|image|gcc -n|--dry-run|-a|--apply"
+  echo "  unpack  unpack the 0.96c.pl1 source (k096c.flp in B) into $SRC"
+  echo "  build   make Image in $SRC with gcc 2.0 (not 'make': no expr/date for Version)"
+  echo "  image   keep /Image as /Image-0.95 (once), cat $SRC/Image > /Image for ShoeLace"
+  echo "  gcc     on 0.96c.pl1 only: /lib/libc.so.2.2, libm.so.2.2 (k096c.flp), remove gcc 2.0"
+  echo "          and /usr/include, install MCC gcc 2.2.2d from comp-1 and comp-2, test it"
+  echo "  -n, --dry-run  print commands only;  -a, --apply  really run"
+  exit 1
+}
+
+run() {
+  echo "+ $*"
+  if [ $DRY = 0 ]; then eval "$*" || { echo "FAILED: $*"; exit 1; }; fi
+}
+
+ask() {
+  if [ $DRY = 0 ]; then
+    echo -n "$* [y/N] "; read a
+    [ "$a" = y ] || exit 1
+  fi
+}
+
+[ $# = 2 ] || usage
+CMD=$1
+case "$2" in
+  -n|--dry-run) DRY=1 ;;
+  -a|--apply) DRY=0 ;;
+  *) usage ;;
+esac
+
+case $CMD in
+unpack)
+  [ -d $SRC ] && { echo "$SRC already exists, move it away first"; exit 1; }
+  [ -d /usr/src ] || run "mkdir /usr/src"
+  run "dd if=$FD bs=1024 skip=@KER_O@ count=@KER_N@ | compress -d | (cd /; tar xf -)"
+  echo "next: sh /tmp/k build --apply"
+  ;;
+build)
+  [ -d $SRC ] || { echo "no $SRC, run unpack first"; exit 1; }
+  run "cd $SRC"
+  run "make Image"
+  echo "next: sh /tmp/k image --apply"
+  ;;
+image)
+  [ -f $SRC/Image ] || { echo "no $SRC/Image, run build first"; exit 1; }
+  [ -f /Image-0.95 ] || run "cat /Image > /Image-0.95"
+  # no cp: a kernel file with holes breaks ShoeLace (Linus, comp.os.linux 1992-08-22)
+  run "cat $SRC/Image > /Image"
+  run "sync"
+  echo "done: reboot (ShoeLace loads /Image). Back to 0.95: cat /Image-0.95 > /Image"
+  ;;
+gcc)
+  # gcc 2.2.2's libc needs the new stat() of 0.96a.pl4 and later
+  case "`uname -r`" in
+    0.96*) ;;
+    *) echo "boot 0.96c.pl1 first (uname -r says `uname -r`)"; exit 1 ;;
+  esac
+  run "dd if=$FD bs=1024 skip=@LIB_O@ count=@LIB_N@ | compress -d | (cd /; tar xvf -)"
+  [ -f /lib/libc.so.2 ] || run "ln -s /lib/libc.so.2.2 /lib/libc.so.2"
+  [ -f /lib/libm.so.2 ] || run "ln -s /lib/libm.so.2.2 /lib/libm.so.2"
+  # gcc 2.0 as put there by the 0.95 install (gcc.flp and inst.sh); make stays
+  for p in gcc gcc-2.0 as ld ar gar ranlib nm size strip cpp; do
+    run "rm -f /usr/local/bin/$p"
+  done
+  for p in as ld ar ranlib nm size strip; do
+    run "rm -f /usr/local/lib/gcc-$p"
+  done
+  run "rm -rf /usr/local/lib/gcc /usr/local/lib/crt0.o /usr/local/lib/libc.a"
+  # as MCC's install_comp1 does
+  run "rm -rf /usr/lib/gcc-lib /usr/include /usr/g++-include"
+  ask "comp-1 in drive B?"
+  run "mount $FD /mnt"
+  for p in bison binut inc; do
+    run "compress -d < /mnt/$p.tar.Z | (cd /; tar xvf -)"
+  done
+  run "umount $FD"
+  ask "comp-2 in drive B?"
+  run "mount $FD /mnt"
+  # lhard: the libm.a for a 387 (or 486), lsoft is the one without
+  for p in lib0 lib1 lhard extfs; do
+    run "compress -d < /mnt/$p.tar.Z | (cd /; tar xvf -)"
+  done
+  run "umount $FD"
+  run "sync"
+  run "hash -r"
+  run "echo 'main() { puts(\"hello from gcc 2.2.2d\"); return 0; }' > /tmp/hello.c"
+  run "gcc -v -o /tmp/hello /tmp/hello.c"
+  run "/tmp/hello"
+  run "rm -f /tmp/hello /tmp/hello.c"
+  echo "done: gcc 2.2.2d is /usr/bin/gcc (links with /lib/libc.so.2.2 by default)"
+  ;;
+*) usage ;;
+esac
+exit 0
