@@ -30,7 +30,7 @@
 `install.flp`（约 1430/1440 块）：
 
 - `compress`：原样存放，后面所有 `.Z` 都靠它解压
-- `fdisk`、`mkfs`、`mount`、`tar`：各自压缩成 `.Z`
+- `fdisk`、`sync`、`mkfs`、`mount`、`tar`：各自压缩成 `.Z`
 - 一个 `.Z` 软件包，已按最终路径摆好：
   - `bin/{umount,mknod,sync}`：sync 是主机上手工拼的最小 a.out，只做 `sync`、`exit(0)` 两次系统调用（同 V6 的 `s2/sync.s`）
   - root 盘上没有的程序：make、egrep、kermit、em、dir、vdir、expand、unexpand、split、tac、as86、ld86
@@ -71,12 +71,12 @@ guest 里（A = boot → root 盘，B = install.flp）：
 dd if=/dev/fd1 of=/tmp/inst bs=1024 count=5
 sh /tmp/inst part --apply 128 16 63     # 柱面 磁头 扇区；fdisk 由管道驱动，建 hd1 swap（16 柱面）、hd2 root
                                         # 已有分区会先全部删掉；已是目标布局则跳过，可重复执行
-                                        # 等 30 秒，重启（0.12 只在开机时读分区表）
+                                        # 结束时 sync，然后重启（0.12 只在开机时读分区表）
 sh /tmp/inst install --apply            # mkswap hd1、mkfs hd2、拷 root 盘、解软件包；中途提示时 B 换成 boot 盘
                                         # 把 boot 盘的内核拷到 hd2，在拷贝里写 SWAP_DEV（偏移 506）0x0301、
                                         # ROOT_DEV（偏移 508）0x0302，成为 /Image；boot 盘本身不改
                                         # laceup 装 ShoeLace 和 WiniBoot，umount
-                                        # 等 30 秒，关机，取出两张软盘，从硬盘启动
+                                        # 结束时 sync，关机，取出两张软盘，从硬盘启动
 ```
 
 `install` 的最后几步和 0.95 一样：`laceup /dev/hd2 wini`（bootlace 写进 hd2 的引导块）、`laceup -w 2 /dev/hd0`（WiniBoot 写进 MBR，保留分区表，默认第 2 分区）。内核 `/Image` 是从 B 里的 boot 盘取的前 285 个扇区（`bootimage-0.12` 的大小，`mkinstall.sh` 按 `Linux-0.12/images/bootimage-0.12.Z` 算出来填进脚本），所以 boot 盘必须是这个 `bootimage-0.12`；换内核时偏移 506–509 也要是 `01 03 02 03`，ShoeLace 不设根设备，用的是 Image 里的值。
@@ -135,7 +135,7 @@ cp /usr/src/gcc/tools/float.h.ieee /usr/local/lib/gcc/i386-gas-sysv/2.0/include/
 
 ```
 cd /tmp
-dd if=/dev/fd1 bs=1024 skip=185 count=1240 | compress -d | tar xvf - usr/local/bin/gcc
+dd if=/dev/fd1 bs=1024 skip=186 count=1240 | compress -d | tar xvf - usr/local/bin/gcc
 mv /tmp/usr/local/bin/gcc /usr/local/bin/gcc-1.40; rm -rf /tmp/usr
 ```
 
@@ -172,7 +172,7 @@ dd bs=8192 if=Image of=/dev/fd1         # B 换一张空白盘
 ### 遇到的坑
 
 - 开机的 SVGA 提示不要按回车，按空格。setup.s 会把模拟器的显卡误认成 Ahead 芯片，列出的模式都不能用。
-- 0.12 root 盘上没有 `sync` 命令。`/etc/update` 每 30 秒 sync 一次（间隔写死），所以重启前要等 30 秒。fdisk 的 `w` 命令自己会调用 sync。装到硬盘后有安装包里的 `/bin/sync`。
+- 0.12 root 盘上没有 `sync` 命令，`/etc/update` 每 30 秒才 sync 一次（间隔写死）。所以 install.flp 上另放了一份 sync，脚本把它取到 `/tmp/sync`，在 `part`、`install` 结束时执行，之后可以立即重启，不用等 30 秒。`/tmp/sync` 删掉后无法再 sync，所以它留在 root 盘上，下次运行时会覆盖。
 - `part` 阶段放进 root 盘 `/tmp` 的 fdisk，重启后可能变成 0 字节，所以 `install` 会从安装盘重新取 compress 和 fdisk。
 - 0.12 已经支持换页到 swap 分区：分区先用 root 盘上的 `/bin/mkswap` 初始化，再把 boot 盘偏移 506 的字设成该分区，开机自动启用，不需要 swapon。swap 文件要到 0.95 才支持。
 - root 盘上没有 `/mnt`，`/tmp` 只剩约 117KB，所以 fdisk、mkfs、mount 分阶段放进 `/tmp`。
@@ -212,7 +212,7 @@ Both floppies are **raw** (no filesystem). The stock 0.12 root diskette has no m
 `install.flp` (about 1430/1440 blocks):
 
 - `compress`, stored plain; every `.Z` below is unpacked with it
-- `fdisk`, `mkfs`, `mount`, `tar`, each compressed to `.Z`
+- `fdisk`, `sync`, `mkfs`, `mount`, `tar`, each compressed to `.Z`
 - one `.Z` package laid out at its final paths:
   - `bin/{umount,mknod,sync}`: sync is a minimal a.out built on the host that only makes the `sync` and `exit(0)` system calls (like V6 `s2/sync.s`)
   - programs missing from the root diskette: make, egrep, kermit, em, dir, vdir, expand, unexpand, split, tac, as86, ld86
@@ -253,12 +253,12 @@ In the guest (A = boot then root diskette, B = install.flp):
 dd if=/dev/fd1 of=/tmp/inst bs=1024 count=5
 sh /tmp/inst part --apply 128 16 63     # cylinders heads sectors; fdisk fed through a pipe, hd1 swap (16 cyl), hd2 root
                                         # wipes any existing partitions; skips if already laid out, so it can be rerun
-                                        # wait 30 s, reboot (0.12 reads the partition table only at boot)
+                                        # syncs at the end, then reboot (0.12 reads the partition table only at boot)
 sh /tmp/inst install --apply            # mkswap hd1, mkfs hd2, copy the root diskette, unpack the package; at the prompt put the boot diskette into B
                                         # then copy its kernel to hd2 and write SWAP_DEV = 0x0301 at offset 506 and
                                         # ROOT_DEV = 0x0302 at 508 in the copy, which becomes /Image; the boot diskette is left untouched
                                         # laceup installs ShoeLace and WiniBoot, umount
-                                        # wait 30 s, power off, remove both floppies, boot from the hard disk
+                                        # syncs at the end, then power off, remove both floppies, boot from the hard disk
 ```
 
 The last steps of `install` are the same as on 0.95: `laceup /dev/hd2 wini` (bootlace into hd2's boot block) and `laceup -w 2 /dev/hd0` (WiniBoot into the MBR, partition table kept, default partition 2). `/Image` is the first 285 sectors of the boot diskette in B (the size of `bootimage-0.12`, which `mkinstall.sh` works out from `Linux-0.12/images/bootimage-0.12.Z` and fills into the script), so the boot diskette must hold this `bootimage-0.12`. For another kernel, offsets 506–509 must also be `01 03 02 03`: ShoeLace does not set the root device and uses the value in the Image.
@@ -317,7 +317,7 @@ Two gccs side by side: the drivers are `/usr/local/bin/gcc-1.40` and `gcc-2.0`; 
 
 ```
 cd /tmp
-dd if=/dev/fd1 bs=1024 skip=185 count=1240 | compress -d | tar xvf - usr/local/bin/gcc
+dd if=/dev/fd1 bs=1024 skip=186 count=1240 | compress -d | tar xvf - usr/local/bin/gcc
 mv /tmp/usr/local/bin/gcc /usr/local/bin/gcc-1.40; rm -rf /tmp/usr
 ```
 
@@ -354,7 +354,7 @@ Notes:
 ### Pitfalls
 
 - At the SVGA prompt, press space, not Enter. setup.s mistakes the emulated card for an Ahead chip, and none of the modes it lists work.
-- The 0.12 root diskette has no `sync` command. `/etc/update` syncs every 30 s (the interval is hard-coded), so wait 30 s before rebooting. fdisk's `w` command calls sync itself. Once installed, the package's `/bin/sync` is available.
+- The 0.12 root diskette has no `sync` command, and `/etc/update` syncs only every 30 s (the interval is hard-coded). So install.flp carries its own sync: the script fetches it to `/tmp/sync` and runs it at the end of `part` and `install`, so you can reboot right away instead of waiting 30 s. Removing `/tmp/sync` would dirty the diskette again with nothing left to sync it, so it stays on the root diskette and is overwritten on the next run.
 - The fdisk left in the root diskette's `/tmp` by `part` may be 0 bytes after the reboot, so `install` fetches compress and fdisk from the install floppy again.
 - 0.12 already pages to a swap partition: initialize it with `/bin/mkswap` from the root diskette and set the word at offset 506 of the boot diskette to that partition. Swap is enabled at boot; there is no swapon. Swap files arrived in 0.95.
 - There is no `/mnt` on the root diskette, and `/tmp` has only about 117 KB free, so fdisk, mkfs and mount are staged into `/tmp` one phase at a time.

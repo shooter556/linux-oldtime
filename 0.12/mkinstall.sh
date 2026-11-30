@@ -86,14 +86,14 @@ gzip -dc "$B12/compilers/as86.tar.Z" | tar xf - -C "$W/x" 2>/dev/null
 gzip -dc "$B12/compilers/gccbin.tar.Z" | tar xf - -C "$W/x"
 gzip -dc "$SRC/libs/libc/libc-0.1x/include-0.11.tar.Z" | tar xf - -C "$W/x"
 chmod -R u+rwX "$W/x"
-cp "$W/bin/umount" "$W/bin/mknod" "$W/all/bin/"
 # sync like V6 s2/sync.s: mov $36,%eax; int $0x80; xor %ebx,%ebx; mov $1,%eax; int $0x80
 python3 -I -c '
 import struct, sys
 code = bytes.fromhex("b824000000cd8031dbb801000000cd80")
 hdr = struct.pack("<8I", 0x010b, 4096, 0, 0, 0, 0, 0, 0)
 open(sys.argv[1], "wb").write(hdr.ljust(1024, b"\0") + code.ljust(4096, b"\0"))
-' "$W/all/bin/sync"
+' "$W/bin/sync"
+cp "$W/bin/umount" "$W/bin/mknod" "$W/bin/sync" "$W/all/bin/"
 chmod 755 "$W/all/bin/"*
 for f in make egrep kermit em dir vdir expand unexpand split tac as86 ld86; do
     cp -p "$W/x/usr/bin/$f" "$W/all/usr/bin/"
@@ -121,14 +121,14 @@ cp "$SRC/bin/uname.c" "$W/all/usr/src/uname.c"
 # --sort=name: readdir order changes the compressed size by up to ~20 blocks from run to run
 tar --format=v7 --owner=0 --group=0 --sort=name -cf "$W/all.tar" -C "$W/all" bin etc shoelace usr
 
-for f in fdisk mkfs mount tar; do compress -c "$W/bin/$f" > "$W/$f.Z"; done
+for f in fdisk sync mkfs mount tar; do compress -c "$W/bin/$f" > "$W/$f.Z"; done
 compress -c "$W/all.tar" > "$W/all.tar.Z"
 
 blocks() { echo $(( ($(stat -c%s "$1") + 1023) / 1024 )); }
 SCRIPT_N=5
 POS=$SCRIPT_N
 declare -A O N
-for f in compress:bin/compress fdisk:fdisk.Z mkfs:mkfs.Z mount:mount.Z tar:tar.Z pkg:all.tar.Z; do
+for f in compress:bin/compress fdisk:fdisk.Z sync:sync.Z mkfs:mkfs.Z mount:mount.Z tar:tar.Z pkg:all.tar.Z; do
     k=${f%%:*}; O[$k]=$POS; N[$k]=$(blocks "$W/${f#*:}"); POS=$((POS + N[$k]))
 done
 [ $POS -le 1440 ] || { echo "[ERROR] needs $POS blocks > 1440" >&2; exit 1; }
@@ -136,6 +136,7 @@ done
 sed -e "s/@SCRIPT_N@/$SCRIPT_N/" \
     -e "s/@COMPRESS_O@/${O[compress]}/; s/@COMPRESS_N@/${N[compress]}/" \
     -e "s/@FDISK_O@/${O[fdisk]}/g; s/@FDISK_N@/${N[fdisk]}/g" \
+    -e "s/@SYNC_O@/${O[sync]}/; s/@SYNC_N@/${N[sync]}/" \
     -e "s/@MKFS_O@/${O[mkfs]}/; s/@MKFS_N@/${N[mkfs]}/" \
     -e "s/@MOUNT_O@/${O[mount]}/; s/@MOUNT_N@/${N[mount]}/" \
     -e "s/@TAR_O@/${O[tar]}/; s/@TAR_N@/${N[tar]}/" \
@@ -149,9 +150,9 @@ dd if=/dev/zero of="$OUT" bs=1024 count=1440 status=none
 put() { dd if="$1" of="$OUT" bs=1024 seek="$2" conv=notrunc status=none; }
 put "$W/inst" 0
 put "$W/bin/compress" "${O[compress]}"
-for k in fdisk mkfs mount tar; do put "$W/$k.Z" "${O[$k]}"; done
+for k in fdisk sync mkfs mount tar; do put "$W/$k.Z" "${O[$k]}"; done
 put "$W/all.tar.Z" "${O[pkg]}"
 
 printf '%-9s %5s %5s\n' item skip count script 0 $SCRIPT_N
-for k in compress fdisk mkfs mount tar pkg; do printf '%-9s %5s %5s\n' $k ${O[$k]} ${N[$k]}; done
+for k in compress fdisk sync mkfs mount tar pkg; do printf '%-9s %5s %5s\n' $k ${O[$k]} ${N[$k]}; done
 echo "used $POS / 1440 blocks -> $OUT"

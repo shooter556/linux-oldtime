@@ -31,12 +31,13 @@ getz() {
 }
 
 tools() {
-  run "rm -f /tmp/fdisk /tmp/mkfs /tmp/mount /tmp/umount /tmp/compress"
+  run "rm -f /tmp/fdisk /tmp/sync /tmp/mkfs /tmp/mount /tmp/umount /tmp/compress"
   get /tmp/compress @COMPRESS_O@ @COMPRESS_N@
   run "chmod 755 /tmp/compress"
   ZCAT="/tmp/compress -d"
   getz /tmp/fdisk @FDISK_O@ @FDISK_N@
-  run "chmod 755 /tmp/fdisk"
+  getz /tmp/sync @SYNC_O@ @SYNC_N@
+  run "chmod 755 /tmp/fdisk /tmp/sync"
 }
 
 table() {
@@ -67,6 +68,7 @@ part)
     if [ "$P1" = "$S $SEND 82" ] && [ "$P2" = "$RSTART $LAST" ] && [ `grep -c "^${HD}" /tmp/ptab` = 2 ]; then
       echo "already partitioned as wanted, skip:"; table
       run "rm -f /tmp/fdisk /tmp/ptab"
+      run "/tmp/sync"
       echo "next: sh /tmp/inst install --apply"
       exit 0
     fi
@@ -77,7 +79,8 @@ part)
     echo "partition table now:"; table
   fi
   run "rm -f /tmp/fdisk /tmp/ptab /tmp/fdlog"
-  echo "next: wait 30s (/etc/update syncs), reboot with boot+root floppy, B=install.flp, then:"
+  run "/tmp/sync"
+  echo "next: reboot with boot+root floppy, B=install.flp, then:"
   echo "  sh /tmp/inst install --apply"
   ;;
 install)
@@ -128,7 +131,8 @@ install)
   run "chmod 755 /tmp/umount"
   run "/tmp/umount $PART"
   run "rm -f /tmp/umount"
-  echo "done. wait 30s (/etc/update syncs), power off, remove both floppies, boot."
+  run "/tmp/sync"
+  echo "done. power off, remove both floppies, boot."
   echo "WiniBoot: press $PN, or wait about 15s for the default partition $PN."
   ;;
 *) usage ;;
