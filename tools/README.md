@@ -23,7 +23,7 @@ $T/l01 -s                                       # 只重建虚拟环境
 
 `L01ROOT` 把 guest 的 `/` 映射到主机目录；guest 里的绝对路径都落在这个目录下面。
 
-- l01run：支持 fork/exec/wait、管道、读目录（按 minix 16 字节目录项伪造）、bash 1.12 用的 SIGCHLD（sigsuspend），以及 symlink、lstat、readlink、mkdir、rmdir。guest 以 root 身份运行，主机用户不是 root：mkdir 和 chmod 给目录始终保留属主的 rwx，否则 `r-x` 的目录（比如 MCC 的 tar 包）解不进去。exec 时把 guest 的环境变量传给新进程（主机上经 `L01ENV` 传递）。
+- l01run：支持 fork/exec/wait、管道、读目录（按 minix 16 字节目录项伪造）、bash 1.12 用的 SIGCHLD（sigsuspend），以及 symlink、lstat、readlink、mkdir、rmdir，fcntl 的 F_DUPFD 和 close-on-exec（bash 重定向要用）。exec 的不是 a.out 时返回 ENOEXEC，bash 会改用 sh 执行，所以 `sh ./configure` 这类脚本能跑。guest 以 root 身份运行，主机用户不是 root：mkdir 和 chmod 给目录始终保留属主的 rwx，否则 `r-x` 的目录（比如 MCC 的 tar 包）解不进去。exec 时把 guest 的环境变量传给新进程（主机上经 `L01ENV` 传递）。
 - minixget：保留权限、修改时间和硬链接；跳过设备文件和 FIFO；指向绝对路径的软链接改写成指向解包目录内部，主机解析时就不会跑出去。
 
 限制：
@@ -54,7 +54,7 @@ $T/l01 -s                                       # only recreate the venv
 
 `L01ROOT` maps the guest `/` onto a host directory; absolute guest paths land under it.
 
-- l01run: fork/exec/wait, pipes, directory reads (faked as 16-byte minix entries), SIGCHLD via sigsuspend for bash 1.12, and symlink, lstat, readlink, mkdir, rmdir. The guest runs as root and the host user does not: mkdir and chmod always leave the owner rwx on a directory, or an `r-x` directory (as in MCC's tars) could not be filled. exec passes the guest environment on to the new process (through `L01ENV` on the host).
+- l01run: fork/exec/wait, pipes, directory reads (faked as 16-byte minix entries), SIGCHLD via sigsuspend for bash 1.12, and symlink, lstat, readlink, mkdir, rmdir, plus fcntl F_DUPFD and close-on-exec (used by bash redirections). exec of something that is not an a.out returns ENOEXEC, so bash falls back to running it with sh and scripts such as `sh ./configure` work. The guest runs as root and the host user does not: mkdir and chmod always leave the owner rwx on a directory, or an `r-x` directory (as in MCC's tars) could not be filled. exec passes the guest environment on to the new process (through `L01ENV` on the host).
 - minixget: keeps modes, mtimes and hard links; skips device nodes and FIFOs; absolute symlink targets are rewritten to point inside the output directory, so the host resolves them within it.
 
 Limits:

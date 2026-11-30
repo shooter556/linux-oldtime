@@ -18,7 +18,7 @@ def P(x):
 path = args[0]
 d = open(P(path), 'rb').read()
 magic, a_text, a_data, a_bss = struct.unpack('<4I', d[:16])
-assert magic & 0xffff == 0o413, oct(magic)
+if magic & 0xffff != 0o413: sys.exit('%s: not a ZMAGIC a.out' % path)
 MEM = 0x4000000
 mu = Uc(UC_ARCH_X86, UC_MODE_32)
 mu.mem_map(0, MEM)
@@ -54,6 +54,7 @@ mu.mem_write(sp, struct.pack('<3I', len(ap), argv_at, envp_at))
 mu.reg_write(UC_X86_REG_ESP, sp)
 
 fds = {0: 0, 1: 1, 2: 2}
+cloexec = set()
 def rawstr(a):
     b = mu.mem_read(a, min(1024, MEM - a)); return bytes(b[:b.index(0)]).decode('latin-1')
 def cstr(a): return P(rawstr(a))
@@ -87,7 +88,7 @@ def sysc(n, b, c, dd):
             dirbufs[nf] = [blob, 0, pth]; fds[nf] = r; os.close(w); return nf
         fds[nf] = os.open(pth, fl & 0o7777, (dd if n == 5 else c) & 0o7777); return nf
     if n == 12: os.chdir(cstr(b)); return 0
-    if n == 6: dirbufs.pop(b, None); os.close(fds.pop(b)); return 0
+    if n == 6: dirbufs.pop(b, None); cloexec.discard(b); os.close(fds.pop(b)); return 0
     if n == 10: os.unlink(cstr(b)); return 0
     if n == 2:
         sys.stdout.flush(); sys.stderr.flush()
@@ -101,6 +102,9 @@ def sysc(n, b, c, dd):
     if n == 11:
         prog = rawstr(b); av = strv(c); os.environ['L01ENV'] = '\x1f'.join(strv(dd)) if dd else ''
         if not os.path.exists(P(prog)): return -errno.ENOENT
+        with open(P(prog), 'rb') as f:
+            if struct.unpack('<I', f.read(4).ljust(4, b'\0'))[0] & 0xffff != 0o413: return -errno.ENOEXEC
+        for k in cloexec: os.close(fds.pop(k))
         tmp = {k: os.dup(v) for k, v in fds.items()}
         for v in set(fds.values()): os.close(v)
         for k, v in tmp.items(): os.dup2(v, k); os.close(v)
@@ -122,12 +126,19 @@ def sysc(n, b, c, dd):
             mu.reg_write(UC_X86_REG_ESP, sp); mu.reg_write(UC_X86_REG_EIP, h)
             return None
         return -errno.EINTR
-    if n in (55, 57, 66, 68, 69): return 0
+    if n == 55:
+        if c == 0:
+            nf = min(set(range(dd, 20)) - set(fds)); fds[nf] = os.dup(fds[b]); return nf
+        fds[b]
+        if c == 1: return int(b in cloexec)
+        if c == 2: (cloexec.add if dd & 1 else cloexec.discard)(b); return 0
+        return 0
+    if n in (57, 66, 68, 69): return 0
     if n in (64, 65): return os.getpid()
     if n == 59: mu.mem_write(b, b''.join(x.ljust(9, b'\0') for x in (b'Linux', b'l095', b'0.95', b'0', b'i386'))); return 0
     if n == 63:
         if c in fds: os.close(fds[c])
-        fds[c] = os.dup(fds[b]); return c
+        cloexec.discard(c); fds[c] = os.dup(fds[b]); return c
     if n == 42:
         r, w = os.pipe(); a = min(set(range(20)) - set(fds)); fds[a] = r
         bb = min(set(range(20)) - set(fds)); fds[bb] = w
