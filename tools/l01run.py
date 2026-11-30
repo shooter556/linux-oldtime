@@ -136,7 +136,8 @@ def sysc(n, b, c, dd):
         import time; t = int(time.time())
         if b: mu.mem_write(b, struct.pack('<I', t))
         return t
-    if n == 15: os.chmod(cstr(b), c); return 0
+    # the guest runs as root, the host user does not: keep directories writable
+    if n == 15: os.chmod(cstr(b), c | (0o700 if os.path.isdir(cstr(b)) else 0)); return 0
     if n == 18: mu.mem_write(c, stat_pack(os.stat(cstr(b)))); return 0
     if n == 19 and b in dirbufs:
         dirbufs[b][1] = c + (dirbufs[b][1] if dd == 1 else 0); return dirbufs[b][1]
@@ -150,6 +151,8 @@ def sysc(n, b, c, dd):
         return 0
     if n == 16: return 0
     if n == 9: os.link(cstr(b), cstr(c)); return 0
+    if n == 39: os.mkdir(cstr(b), c & 0o7777 | 0o700); return 0
+    if n == 40: os.rmdir(cstr(b)); return 0
     if n == 83: os.symlink(rawstr(b), cstr(c)); return 0
     if n == 84: mu.mem_write(c, stat_pack(os.lstat(cstr(b)))); return 0
     if n == 85:
