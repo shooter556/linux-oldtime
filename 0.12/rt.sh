@@ -1,0 +1,116 @@
+# rt phase 1 for Linux 0.12 (bash 1.12): libc-0.12 from source, then fileutils 3.1,
+# textutils 1.1, tar 1.10 with gcc 1.40. rt1.flp is a minix floppy in drive B:
+#   mount /dev/fd1 /mnt; sh /mnt/rt.sh env -n
+M=/mnt
+DIR=/usr/src/rt
+
+usage() {
+  echo "usage: sh $M/rt.sh env|libc|fileutils|textutils|tar -n|--dry-run|-a|--apply"
+  echo "  env        gccsw 1.40, overlay 0.12 headers on /usr/include (backup"
+  echo "             $DIR/include-orig.tar), /usr/bin/tr, bison 1.14, /bin/echo from echo.c"
+  echo "  libc       build lib-0.12 (string.h swapped to the int-strlen one meanwhile), compare"
+  echo "             with libc-0.12.a, rebuild with the fread EOF fix, install as"
+  echo "             /usr/local/lib/libc.a (backup libc.a.gccbin)"
+  echo "  fileutils  configure + make fileutils-3.1 in $DIR"
+  echo "  textutils  configure + make textutils-1.1 in $DIR (lib/regex.c without -O)"
+  echo "  tar        make tar-1.10 in $DIR"
+  echo "  -n, --dry-run  print commands only;  -a, --apply  really run"
+  exit 1
+}
+
+run() {
+  echo "+ $*"
+  if [ $DRY = 0 ]; then eval "$*" || { echo "FAILED: $*"; exit 1; }; fi
+}
+
+# configure output: -D_POSIX_SOURCE (1K blocks), no -g (there is no libg.a)
+fixmk() {
+  run "sed -e 's/^DEFS = /DEFS = -D_POSIX_SOURCE /' -e 's/^CDEBUG = -g/CDEBUG =/' -e 's/^LDFLAGS = -g/LDFLAGS =/' Makefile > Makefile.rt"
+  run "mv Makefile.rt Makefile"
+}
+
+untar() {  # $1 file on the floppy, $2 directory it unpacks to
+  run "cd $DIR"
+  run "rm -rf $2"
+  run "compress -d < $M/$1 | tar xf -"
+  run "cd $DIR/$2"
+}
+
+mklibc() {  # lib-0.12 needs the kernel's int-strlen string.h
+  run "cp $M/string.h.k /usr/include/string.h"
+  run "(cd $DIR/lib-0.12/lib && make); s=\$?; cp $DIR/string.h.patched /usr/include/string.h; test \$s = 0"
+}
+
+[ $# = 2 ] || usage
+CMD=$1
+case "$2" in
+  -n|--dry-run) DRY=1 ;;
+  -a|--apply) DRY=0 ;;
+  *) usage ;;
+esac
+[ -f $M/rt.sh ] || { echo "mount rt1.flp first: mount /dev/fd1 $M"; exit 1; }
+[ -d /usr/src ] || run "mkdir /usr/src"
+[ -d $DIR ] || run "mkdir $DIR"
+
+case $CMD in
+env)
+  case "`gcc -v 2>&1`" in
+    *"version 1.40"*) ;;
+    *) run "gccsw 1.40" ;;
+  esac
+  [ -f $DIR/include-orig.tar ] || run "cd /usr; tar cf $DIR/include-orig.tar include"
+  run "cd $M/include; tar cf - . | (cd /usr/include; tar xf -)"
+  run "compress -d < $M/tr.Z > /usr/bin/tr"
+  run "chmod 755 /usr/bin/tr"
+  [ -d /usr/gnu ] || run "mkdir /usr/gnu"
+  [ -d /usr/gnu/lib ] || run "mkdir /usr/gnu/lib"
+  run "cd $DIR; compress -d < $M/bison.tar.Z | tar xf - bison bison.simple bison.hairy"
+  run "mv $DIR/bison /usr/local/bin/bison"
+  run "mv $DIR/bison.simple $DIR/bison.hairy /usr/gnu/lib"
+  run "gcc -O -o /bin/echo $M/echo.c"
+  echo "next: sh $M/rt.sh libc --apply"
+  ;;
+libc)
+  run "cd $DIR; rm -rf lib-0.12; mkdir lib-0.12; cd lib-0.12"
+  run "compress -d < $M/lib-0.12.tar.Z | tar xf -"
+  run "cp /usr/include/string.h $DIR/string.h.patched"
+  mklibc
+  run "rm -rf $DIR/cmp; mkdir $DIR/cmp $DIR/cmp/a $DIR/cmp/b"
+  run "compress -d < $M/libc-0.12.a.Z > $DIR/cmp/libc-0.12.a"
+  run "cd $DIR/cmp/a; ar x ../libc-0.12.a; cd $DIR/cmp/b; ar x $DIR/lib-0.12/lib/Libc.a"
+  run "cd $DIR/cmp/a; for f in *; do cmp -s \$f ../b/\$f || echo \"DIFF \$f\"; done; ls | grep -c .; ls ../b | grep -c ."
+  # estdio fread never sets EOF on its direct-read path (sort loops forever); lib.patch.Z
+  # (Rommel, comp.os.minix 1991-10-03) has the fix, only its second hunk is missing in lib-0.12
+  run "cp $M/fread.c $DIR/lib-0.12/lib/estdio/fread.c"
+  mklibc
+  run "cd $DIR/cmp/b; ar x $DIR/lib-0.12/lib/Libc.a fread.o; cmp -s fread.o ../a/fread.o || echo 'DIFF fread.o (patched)'"
+  [ -f /usr/local/lib/libc.a.gccbin ] || run "cp /usr/local/lib/libc.a /usr/local/lib/libc.a.gccbin"
+  run "cp $DIR/lib-0.12/lib/Libc.a /usr/local/lib/libc.a"
+  echo "next: sh $M/rt.sh fileutils --apply"
+  ;;
+fileutils)
+  untar fu-3.1.tar.Z fileutils-3.1
+  run "CC=gcc sh ./configure"
+  fixmk
+  run "make"
+  echo "next: sh $M/rt.sh textutils --apply"
+  ;;
+textutils)
+  untar tu-1.1.tar.Z textutils-1.1
+  run "CC=gcc sh ./configure"
+  fixmk
+  # gcc 1.40 -O dies in regexec ("insn not recognizable")
+  run "cd lib; gcc -I. \`sed -n 's/^DEFS = //p' ../Makefile\` -c regex.c; cd .."
+  run "make"
+  echo "next: sh $M/rt.sh tar --apply"
+  ;;
+tar)
+  untar tar-1.10.tar.Z tar-1.10
+  # Linux has size_t, strstr, and valloc in libc; dirent.h lacks MAXNAMLEN; default archive is stdin/stdout
+  # testpad is run from the build directory
+  run "PATH=.:\$PATH make tar 'DEFS=-DUSG -DSIGNAL_VOID -DHAVE_SIZE_T -DMAXNAMLEN=255 -DHAVE_STRSTR -Dvalloc=tar_valloc' 'DEF_AR_FILE=\\\"-\\\"' COPTS=-O 'YACC=bison -y'"
+  echo "done: the programs are in $DIR/{fileutils-3.1/src,textutils-1.1/src,tar-1.10}"
+  ;;
+*) usage ;;
+esac
+exit 0
