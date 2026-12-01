@@ -48,6 +48,8 @@
 | uniq | 4.3BSD-Reno 5.2 | oldlinux `bin-src/uniq.src.tar.Z`，配本目录的 `getopt.c` |
 | update | — | 本目录的 `update.c`，从 0.12 的 `/bin/update` 反汇编还原（见下） |
 | bash | 1.10 | Net Gems 1991 光盘 `gnu/bash-1.10.tar.Z`，打上本目录的 `bash-1.10-linux.diff` |
+| elvis（vi） | 1.4（Steve Kirkendall，1990-12） | Net Gems 1991 光盘 `gnu/elvis-1.4.tar.Z`，用它 `Makefile.mix` 里的 System-V 设置 |
+| file | Ian Darwin 1.x（file.c 1.14，1988） | Net Gems 1991 光盘 `usenet/comp.sources.unix/volume13/v13i027`–`v13i028` |
 | gawk | 2.11 | Net Gems 1991 光盘 `usenet/comp.sources.unix/volume22/v22i087`–`v22i102`，打上 oldlinux `Linux-0.11/ports/gawk-diffs`（1991-12-11）整理成的 `gawk-2.11-linux.diff` |
 
 构建期间用到、这一轮还没有从源码重编的：`tr`（`Linux-0.12/binaries/usr.bin/tr.Z`）、bison 1.14（`compilers/bison.tar.Z`），以及自己写的 `/bin/echo`（0.12 的 echo 只是 bash 内建命令，make 直接执行命令时找不到）。
@@ -61,6 +63,7 @@ Net Gems 1991 的完整光盘可以在 [discmaster](http://discmaster.textfiles.
 ./mkrt.sh -p 2 -s /path/to/oldlinux-files -k /path/to/history -w /path/to/walnut-creek-mar92 -o rt2.flp
 ./mkrt.sh -p 3 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt3.flp
 ./mkrt.sh -p 4 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt4.flp
+./mkrt.sh -p 5 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt5.flp
 ```
 
 `-w` 指向光盘目录树，只要底下有 `MSDOS/COMPRESS/COMP430S.ZIP` 就行。单个文件可以直接从 archive.org 下载，不用下整张 ISO：`https://archive.org/download/CDROM_March92/CDROM_March92.cdr/MSDOS%2FCOMPRESS%2FCOMP430S.ZIP`。
@@ -125,6 +128,17 @@ sh /mnt/rt.sh bash --apply
 umount /dev/fd1
 ```
 
+### 第 5 阶段：elvis、file
+
+装完第 1、3 阶段后（elvis 编译时要用第 3 阶段的 `date`），B 驱动器换成 `rt5.flp`：
+
+```
+mount /dev/fd1 /mnt
+sh /mnt/rt.sh elvis --apply
+sh /mnt/rt.sh file --apply
+umount /dev/fd1
+```
+
 ### 验证结果（86Box）
 
 - **libc**：231 个成员里，只有 `_f_pow10.o`、`_f_tvc.o` 跟官方 libc-0.12.a 不同，其余逐字节一致。
@@ -138,6 +152,7 @@ umount /dev/fd1
 - **fdisk**：能正确显示分区表。
 - **第 3 阶段**：basename、sleep、grep -n、egrep -c、sed -n、stty、uniq -c（相邻重复行计数）、uniq 的非法选项提示、gawk 的字段、求和都正常。
 - **bash 1.10**：`$BASH_VERSION` 是 1.10.1，for 循环加管道、函数、`$[ ]`、case 都正常，大小 250880 字节。
+- **elvis 1.4、file**：elvis 能正常编辑和存盘；file 能认出 a.out 可执行文件、C 源码、目录、块设备和文本。
 
 ### 发现和坑
 
@@ -180,11 +195,16 @@ umount /dev/fd1
   - `newversion.c` 要比较浮点数，gnulib 里没有 `__cmpsf2`，所以先用 `gcc -m80387` 编好 `newversion.aux`；
   - 0.12 没有 awk，Makefile 里的 `SQUASH_BLANKS` 改用它注释里给的 `cat -s`；
   - `builtins/psize.sh` 用 `sleep` 量管道大小，0.12 没有 sleep，借用第 3 阶段编出的那个。
+- **elvis 1.4 就是 0.12 的 vi**：0.12 root 盘的 `/bin/vi` 与 `Linux-0.12/binaries/usr.bin/vi.Z` 是同一个文件，字符串是 `ELVIS 1.4`，编译日期 1992-01-15。重编出来的跟它三个段的大小完全一样，不同的只有编译日期和 libc 的错误信息表。linux-activists 1992-01-16 的 "VI for Linux" 讨论里说，elvis 不用补丁就能编过。
+- **0.12 的 file 就是 comp.sources.unix v13 发布的那一版**：oldlinux `Linux-0.12/sources/usr.bin/file.tar.Z` 名字放在 sources 下，其实只有二进制和 magic，没有源码。二进制里的版本串（file.c 1.14、apprentice.c 1.8、fsmagic.c 1.8、softmagic.c 1.7）与 v13i027–028 一致。重编出来的 a.out 头和代码都跟原版相同，只有数据地址错开 4 个字节，来自 libc。改动有三处：
+  - `fsmagic.c` 一个被跳过的 `#ifndef` 块里有 `` `major' ``，gcc 1.40 的 cpp 会因为单引号报错；
+  - Makefile 的链接写死了 `cc`，改为 `$(CC)`；strtok、strchr 在 libc 里已有，按 Makefile 的说明从本地源文件列表里去掉；
+  - 原帖 `magdir/xenix` 第一行丢了换行，补上。
+- **0.12 原包的 magic 多了几条**：两条 bash 脚本、一条 bison 生成的 C 源码、`#/etc/magic` 文件头，应该是当年做 Linux 移植的人加的。这里的 magic 只由源码 `magdir/` 拼成。
 - **bash 1.10 和 1.12 的算术展开里都不认 `$变量`**：`$((i*2))` 可以，`$(($i*2))`、`$(( $1 * 2 ))` 会报语法错误。0.12 原版的 sh 也一样。
 
 ### 下一步
 
-- **第 5 阶段**：elvis 1.4（vi）、file。
 - **最后**：带 RAMDISK 的内核 boot 盘，加上用以上程序做成的内存根盘。
 
 ---
@@ -236,6 +256,8 @@ Host needs:
 | uniq | 4.3BSD-Reno 5.2 | oldlinux `bin-src/uniq.src.tar.Z`, with `getopt.c` from here |
 | update | — | `update.c` here, reconstructed from 0.12's `/bin/update` (below) |
 | bash | 1.10 | Net Gems 1991 CD `gnu/bash-1.10.tar.Z`, plus `bash-1.10-linux.diff` from here |
+| elvis (vi) | 1.4 (Steve Kirkendall, 1990-12) | Net Gems 1991 CD `gnu/elvis-1.4.tar.Z`, with the System-V settings of its `Makefile.mix` |
+| file | Ian Darwin 1.x (file.c 1.14, 1988) | Net Gems 1991 CD `usenet/comp.sources.unix/volume13/v13i027`–`v13i028` |
 | gawk | 2.11 | Net Gems 1991 CD `usenet/comp.sources.unix/volume22/v22i087`–`v22i102`, plus `gawk-2.11-linux.diff` made from oldlinux `Linux-0.11/ports/gawk-diffs` (1991-12-11) |
 
 Some build helpers have not been rebuilt from source yet:
@@ -252,6 +274,7 @@ The full Net Gems 1991 CD is on [discmaster](http://discmaster.textfiles.com/) (
 ./mkrt.sh -p 2 -s /path/to/oldlinux-files -k /path/to/history -w /path/to/walnut-creek-mar92 -o rt2.flp
 ./mkrt.sh -p 3 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt3.flp
 ./mkrt.sh -p 4 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt4.flp
+./mkrt.sh -p 5 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt5.flp
 ```
 
 `-w` is any tree with `MSDOS/COMPRESS/COMP430S.ZIP` below it. A single file can be fetched from archive.org without the whole ISO: `https://archive.org/download/CDROM_March92/CDROM_March92.cdr/MSDOS%2FCOMPRESS%2FCOMP430S.ZIP`.
@@ -316,6 +339,17 @@ sh /mnt/rt.sh bash --apply
 umount /dev/fd1
 ```
 
+### Phase 5: elvis, file
+
+After phases 1 and 3 (elvis uses the phase 3 `date`), with `rt5.flp` in drive B:
+
+```
+mount /dev/fd1 /mnt
+sh /mnt/rt.sh elvis --apply
+sh /mnt/rt.sh file --apply
+umount /dev/fd1
+```
+
 ### Results (86Box)
 
 - **libc**: of 231 members, only `_f_pow10.o` and `_f_tvc.o` differ from the official libc-0.12.a. The rest are byte-identical.
@@ -329,6 +363,7 @@ umount /dev/fd1
 - **fdisk**: shows the partition table correctly.
 - **Phase 3**: basename, sleep, grep -n, egrep -c, sed -n, stty, uniq -c (adjacent duplicates), uniq's illegal-option message, and gawk fields and sums all work.
 - **bash 1.10**: `$BASH_VERSION` is 1.10.1; for loops with pipes, functions, `$[ ]` and case work. Size 250880 bytes.
+- **elvis 1.4, file**: elvis edits and saves; file recognizes a.out executables, C source, directories, block devices and text.
 
 ### Findings and pitfalls
 
@@ -371,9 +406,14 @@ umount /dev/fd1
   - `newversion.c` compares floats and gnulib lacks `__cmpsf2`, so `newversion.aux` is built first with `gcc -m80387`;
   - 0.12 has no awk, so `SQUASH_BLANKS` is the `cat -s` the Makefile itself suggests;
   - `builtins/psize.sh` measures the pipe size with `sleep`, which 0.12 lacks; the phase 3 one is used.
+- **elvis 1.4 is 0.12's vi**: the 0.12 root's `/bin/vi` is the same file as `Linux-0.12/binaries/usr.bin/vi.Z`, with the string `ELVIS 1.4` and a compile date of 1992-01-15. The rebuild has the same three segment sizes; only the compile date and libc's error-message table differ. The "VI for Linux" thread on linux-activists (1992-01-16) says elvis built without patches.
+- **0.12's file is the comp.sources.unix v13 posting**: oldlinux `Linux-0.12/sources/usr.bin/file.tar.Z` sits under sources but holds only the binary and magic. The binary's version strings (file.c 1.14, apprentice.c 1.8, fsmagic.c 1.8, softmagic.c 1.7) match v13i027–028. The rebuild has the same a.out header and code; only the data addresses shift by 4 bytes, from libc. Three changes:
+  - a skipped `#ifndef` block in `fsmagic.c` contains `` `major' ``, and gcc 1.40's cpp fails on the apostrophe;
+  - the Makefile links with a hard-coded `cc`, now `$(CC)`; strtok and strchr are in libc, so they are dropped from the local sources, as the Makefile says;
+  - the posting lost the newline after the first line of `magdir/xenix`.
+- **0.12's magic has a few extra entries**: two for bash scripts, one for bison output, and a `#/etc/magic` header, probably added by whoever ported it. The magic here is built from `magdir/` only.
 - **Arithmetic expansion in bash 1.10 and 1.12 does not take `$var`**: `$((i*2))` works, `$(($i*2))` and `$(( $1 * 2 ))` are syntax errors. The stock 0.12 sh behaves the same.
 
 ### Next
 
-- **Phase 5**: elvis 1.4 (vi), file.
 - **Finally**: a RAMDISK kernel boot floppy plus a RAM root image built from these programs.

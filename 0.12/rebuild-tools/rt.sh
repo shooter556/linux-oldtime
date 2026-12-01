@@ -3,6 +3,7 @@
 # rt2.flp (phase 2): compress 4.3d, fdisk 0.91, mkfs/mknod/mkswap/fsck, mount/umount, sync.
 # rt3.flp (phase 3): shellutils 1.5, grep 1.5, sed 1.08, stty, uniq, update, gawk 2.11.
 # rt4.flp (phase 4): bash 1.10.
+# rt5.flp (phase 5): elvis 1.4, file.
 # The floppy is a minix fs in drive B:  mount /dev/fd1 /mnt; sh /mnt/rt.sh env -n
 M=/mnt
 DIR=/usr/src/rt
@@ -31,6 +32,9 @@ usage() {
   echo "  gawk       make gawk-2.11 (Linux port already applied)"
   echo "rt4.flp steps (after phases 1 and 3):"
   echo "  bash       make bash-1.10 (bash-1.12.lx changes already applied)"
+  echo "rt5.flp steps (after phases 1 and 3):"
+  echo "  elvis      make elvis-1.4 with elvis.mk (System-V settings)"
+  echo "  file       make file and magic in $DIR/file"
   echo "  -n, --dry-run  print commands only;  -a, --apply  really run"
   exit 1
 }
@@ -199,6 +203,18 @@ bash)
   # builtins/psize.sh pipes into sleep (shellutils, phase 3); mksysdefs' who, awk and id are optional
   run "PATH=$DIR/shellutils-1.5/src:\$PATH make CC=gcc 'SQUASH_BLANKS=cat -s'"
   echo "done: $DIR/bash-1.10/bash"
+  ;;
+elvis)
+  untar el-1.4.tar.Z elvis-1.4
+  run "cp $M/elvis.mk Makefile"
+  # the compile date goes in through `date` (shellutils, phase 3)
+  run "PATH=$DIR/shellutils-1.5/src:\$PATH make"
+  echo "next: sh $M/rt.sh file --apply"
+  ;;
+file)
+  untar file-1.tar.Z file
+  run "make CC=gcc file magic"
+  echo "done: the programs are in $DIR/{elvis-1.4,file}"
   ;;
 *) usage ;;
 esac

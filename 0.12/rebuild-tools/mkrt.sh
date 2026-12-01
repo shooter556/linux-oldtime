@@ -6,7 +6,7 @@ SRC=${OLDLINUX:-}
 NG= HIST= WC= OUT= PH= FORCE=0
 
 usage() {
-    echo "Usage: $(basename "$0") -p|--phase 1|2|3|4 -s|--source DIR -k|--history DIR [-g|--netgems DIR] [-w|--walnut DIR] -o|--output FLOPPY_IMAGE [-f|--force]"
+    echo "Usage: $(basename "$0") -p|--phase 1|2|3|4|5 -s|--source DIR -k|--history DIR [-g|--netgems DIR] [-w|--walnut DIR] -o|--output FLOPPY_IMAGE [-f|--force]"
     echo
     echo "Build a 1.44M minix v1 floppy (mkfs.minix -1 -n 14, filled through sudo mount -o loop)"
     echo "for rebuilding the root tools from source on Linux 0.12 with gcc 1.40. Both phases"
@@ -21,8 +21,10 @@ usage() {
     echo "    sed 1.08, stty 0.1, uniq 5.2 (+ 4.3BSD-Reno getopt.c), update.c (reconstructed),"
     echo "    gawk 2.11 (unpacked from comp.sources.unix v22i087-102, + gawk-2.11-linux.diff). Needs -g."
     echo "  phase 4 (rt4.flp): bash 1.10 with bash-1.10-linux.diff (the bash-1.12.lx changes) applied. Needs -g."
+    echo "  phase 5 (rt5.flp): elvis 1.4 (+ elvis.mk, the System-V settings of its Makefile.mix), file 1.x"
+    echo "    (Ian Darwin, unpacked from comp.sources.unix v13i027-028). Needs -g."
     echo
-    echo "  -p, --phase N      1, 2, 3 or 4"
+    echo "  -p, --phase N      1 to 5"
     echo "  -s, --source DIR   oldlinux-files tree (default: \$OLDLINUX)"
     echo "  -k, --history DIR  Linux history.git clone (tag 0.12 gives include/)"
     echo "  -g, --netgems DIR  NetGems 1991 CD tree (its gnu/ holds the GNU sources)"
@@ -47,7 +49,7 @@ while [ $# -gt 0 ]; do
         *) usage ;;
     esac
 done
-case "$PH" in 1|2|3|4) ;; *) usage ;; esac
+case "$PH" in 1|2|3|4|5) ;; *) usage ;; esac
 [ -n "$OUT" ] && [ -n "$SRC" ] && [ -n "$HIST" ] || usage
 [ $PH = 2 ] || [ -n "$NG" ] || usage
 [ $PH != 2 ] || [ -n "$WC" ] || usage
@@ -207,6 +209,54 @@ PYEOF
     gzip -dc "$NG/gnu/bash-1.10.tar.Z" | tar xf - -C "$W/x"
     patch -s -d "$W/x/bash-1.10" -p1 < "$HERE/bash-1.10-linux.diff"
     tar --format=v7 --owner=0 --group=0 --sort=name -cf - -C "$W/x" bash-1.10 | compress -c > "$R/ba-1.10.tar.Z"
+    ;;
+5)
+    V=$NG/usenet/comp.sources.unix/volume13
+    need "$NG/gnu/elvis-1.4.tar.Z" "$V/v13i027.Z" "$V/v13i028.Z"
+    cp "$NG/gnu/elvis-1.4.tar.Z" "$R/el-1.4.tar.Z"
+    # Makefile.mix with its System-V group enabled; the termcap functions are in libc, gcc is the cc
+    gzip -dc "$NG/gnu/elvis-1.4.tar.Z" | tar xOf - elvis-1.4/Makefile.mix |
+        awk '/^#---- These settings are recommended for System-V/ { s = 1; n++; print; next } /^#----/ { s = 0 }
+             s && /^#LIBS=/ { $0 = "LIBS="; n++ } s && /^#CFLAGS=/ { print "CC=\tgcc"; n++ }
+             s && /^#[A-Z0-9]+=/ { sub(/^#/, "") } { print } END { exit n != 3 }' > "$R/elvis.mk" ||
+        { echo "[ERROR] elvis.mk not made" >&2; exit 1; }
+    # file as posted to comp.sources.unix (Ian Darwin, file.c 1.14); the shar parts are parsed, not run
+    mkdir "$W/x/file"
+    python3 -I - "$W/x/file" "$V/v13i027.Z" "$V/v13i028.Z" <<'PYEOF'
+import os, re, subprocess, sys
+out = sys.argv[1]
+for art in sys.argv[2:]:
+    lines = subprocess.run(['gzip', '-dc', art], check=True, capture_output=True).stdout.decode('latin-1').split('\n')
+    i = 0
+    while i < len(lines):
+        m = re.match(r"cat >(\S+) <<'(@@@End of \S+)'$", lines[i])
+        if m:
+            name, end, body = m.group(1), m.group(2), []
+            i += 1
+            while lines[i] != end:
+                body.append(lines[i])
+                i += 1
+            p = os.path.join(out, name)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, 'w', encoding='latin-1').write('\n'.join(body) + '\n')
+        i += 1
+PYEOF
+    F=$W/x/file
+    grep -q 'file.c,v 1.14 87/11/12' "$F/file.c" || { echo "[ERROR] file not unpacked" >&2; exit 1; }
+    # gcc's cpp chokes on the apostrophe of `major' in a skipped #ifndef block
+    awk "\$0 == \"\t\tto point at the file that defines the \`major' macro.\" { \$0 = \"\t\tto point at the file that defines the major macro.\"; n++ }
+         { print } END { exit n != 1 }" "$F/fsmagic.c" > "$W/x/f.c" && mv "$W/x/f.c" "$F/fsmagic.c" ||
+        { echo "[ERROR] fsmagic.c not patched" >&2; exit 1; }
+    # link with $(CC); strtok and strchr are in libc (the Makefile says to drop those)
+    awk '$0 == "\t\tcc $(CFLAGS) $(OBJS) -o $@" { $0 = "\t\t$(CC) $(CFLAGS) $(OBJS) -o $@"; n++ }
+         /^LOCALSRCS = / { $0 = "LOCALSRCS = getopt.c strtol.c"; n++ } /^LOCALOBJS = / { $0 = "LOCALOBJS = getopt.o strtol.o"; n++ }
+         { print } END { exit n != 3 }' "$F/Makefile" > "$W/x/f.mk" && mv "$W/x/f.mk" "$F/Makefile" ||
+        { echo "[ERROR] file Makefile not patched" >&2; exit 1; }
+    # the posting lost the newline after the first line of magdir/xenix
+    awk '$0 ~ /folklore until proven0\tshort/ { sub(/proven0/, "proven\n0"); n++ } { print } END { exit n != 1 }' \
+        "$F/magdir/xenix" > "$W/x/f.x" && mv "$W/x/f.x" "$F/magdir/xenix" ||
+        { echo "[ERROR] magdir/xenix not patched" >&2; exit 1; }
+    tar --format=v7 --owner=0 --group=0 --sort=name -cf - -C "$W/x" file | compress -c > "$R/file-1.tar.Z"
     ;;
 esac
 
