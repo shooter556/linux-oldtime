@@ -18,10 +18,13 @@
 
 | 文件 | 说明 |
 |---|---|
-| `mkrt.sh` | 主机端：`-p 1` 生成 `rt1.flp`，`-p 2` 生成 `rt2.flp` |
-| `rt.sh` | 软盘上的 guest 脚本（bash 1.12），两张盘用的是同一份 |
+| `mkrt.sh` | 主机端：`-p N` 生成第 N 阶段的软盘 `rtN.flp` |
+| `rt.sh` | 软盘上的 guest 脚本（bash 1.12），每张盘用的是同一份 |
+| `update.c` | 照 0.12 原版 `/bin/update` 反汇编还原的源码 |
+| `getopt.c` | 4.3BSD-Reno 的 getopt（4.12，1990-06-01），uniq 用 |
+| `gawk-2.11-linux.diff` | gawk 2.11 的 Linux 移植补丁 |
 
-主机需要：bash、git、gzip、tar、awk、`compress`（ncompress）、unzip、`mkfs.minix`/`fsck.minix`（util-linux），还要能 `sudo mount -t minix -o loop`（内核要有 minix 文件系统）。
+主机需要：bash、git、gzip、tar、awk、`compress`（ncompress）、unzip、patch、python3、`mkfs.minix`/`fsck.minix`（util-linux），还要能 `sudo mount -t minix -o loop`（内核要有 minix 文件系统）。
 
 ### 源码来源
 
@@ -37,6 +40,13 @@
 | mkfs、mknod、mkswap、fsck | 0.12（Linus） | oldlinux `bin-src/system-0.12.tar.Z` |
 | mount、umount | 0.12（Linus） | oldlinux `bin-src/mount.c.Z`、`umount.c.Z` |
 | sync | — | 本目录自己写的 `sync.c`，只调用 `sync()` |
+| basename、sleep | shellutils 1.5 | Net Gems 1991 光盘 `gnu/shellutils-1.5.tar.Z` |
+| grep、egrep | GNU grep 1.5 | oldlinux `bin-src/grep-1.5.tar.Z` |
+| sed | GNU sed 1.08 | Net Gems 1991 光盘 `gnu/sed-1.08.tar.Z` |
+| stty | 0.1（Foard） | oldlinux `bin-src/stty.tar.Z` |
+| uniq | 4.3BSD-Reno 5.2 | oldlinux `bin-src/uniq.src.tar.Z`，配本目录的 `getopt.c` |
+| update | — | 本目录的 `update.c`，从 0.12 的 `/bin/update` 反汇编还原（见下） |
+| gawk | 2.11 | Net Gems 1991 光盘 `usenet/comp.sources.unix/volume22/v22i087`–`v22i102`，打上 oldlinux `Linux-0.11/ports/gawk-diffs`（1991-12-11）整理成的 `gawk-2.11-linux.diff` |
 
 构建期间用到、这一轮还没有从源码重编的：`tr`（`Linux-0.12/binaries/usr.bin/tr.Z`）、bison 1.14（`compilers/bison.tar.Z`），以及自己写的 `/bin/echo`（0.12 的 echo 只是 bash 内建命令，make 直接执行命令时找不到）。
 
@@ -47,6 +57,7 @@ Net Gems 1991 的完整光盘可以在 [discmaster](http://discmaster.textfiles.
 ```
 ./mkrt.sh -p 1 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt1.flp
 ./mkrt.sh -p 2 -s /path/to/oldlinux-files -k /path/to/history -w /path/to/walnut-creek-mar92 -o rt2.flp
+./mkrt.sh -p 3 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt3.flp
 ```
 
 `-w` 指向光盘目录树，只要底下有 `MSDOS/COMPRESS/COMP430S.ZIP` 就行。单个文件可以直接从 archive.org 下载，不用下整张 ISO：`https://archive.org/download/CDROM_March92/CDROM_March92.cdr/MSDOS%2FCOMPRESS%2FCOMP430S.ZIP`。
@@ -87,6 +98,20 @@ sh /mnt/rt.sh system --apply
 umount /dev/fd1
 ```
 
+### 第 3 阶段：内存根盘上的常用工具
+
+装完第 1 阶段后，B 驱动器换成 `rt3.flp`：
+
+```
+mount /dev/fd1 /mnt
+sh /mnt/rt.sh shellutils --apply
+sh /mnt/rt.sh grep --apply
+sh /mnt/rt.sh sed --apply
+sh /mnt/rt.sh misc --apply      # stty、uniq、update
+sh /mnt/rt.sh gawk --apply
+umount /dev/fd1
+```
+
 ### 验证结果（86Box）
 
 - **libc**：231 个成员里，只有 `_f_pow10.o`、`_f_tvc.o` 跟官方 libc-0.12.a 不同，其余逐字节一致。
@@ -98,6 +123,7 @@ umount /dev/fd1
   - 跟系统原有的 compress 也能互相解压。
 - **mkfs、fsck、mount、umount、mknod、mkswap、sync**：在一张空软盘上 mkfs → fsck → mount → 拷文件 → umount → fsck，全部正常。
 - **fdisk**：能正确显示分区表。
+- **第 3 阶段**：basename、sleep、grep -n、egrep -c、sed -n、stty、uniq -c（相邻重复行计数）、uniq 的非法选项提示、gawk 的字段、求和都正常。
 
 ### 发现和坑
 
@@ -125,11 +151,19 @@ umount /dev/fd1
   - `testpad` 要在当前目录运行，所以 PATH 里要有 `.`。
 - **minix v1 的文件名最长 14 个字符，超出的部分会被悄悄截掉**。所以软盘上的文件名都缩短了，比如 `fu-3.1.tar.Z`、`sys-0.12.tar.Z`。
 - **0.12 没有 `/dev/zero`**。
+- **0.12 没有 awk**，sed 有。gawk 2.11 当年已经有人移植到 Linux（`Linux-0.11/ports/gawk-diffs`），这里把它加进来。
+  - gawk 2.11 的源码只在 comp.sources.unix 第 22 卷（16 个 shar 分卷）里找到。mkrt.sh 用 python 解析分卷，不执行 shar。
+  - `support/texinfo.tex.02` 比预期少 15 个字节，是传输中丢了控制字符，Patch1 里有说明，不影响编译。
+  - gawk-diffs 里 Makefile 的部分对不上原版，所以按它的意思手工重做：注掉 Sun 的 MISSING，加一段 Linux 的 MISSING，`-O` 不带 `-g`。
+- **shellutils 1.5 的 logname 和 test 编不过**：logname 要 `getlogin()`，lib-0.12 没有；test.c 跟 unistd.h 冲突。内存根盘只需要 basename 和 sleep，所以用 `make -k`。
+- **grep 1.5 的 dfa.h 有两处 `typedef int size_t;`**，跟 `<string.h>` 里的 unsigned 定义冲突。用 `-traditional` 会让 string.h 编不过，所以直接删掉这两行。
+- **uniq 要 BSD 的 getopt**：它的选项串是 `-cdu123456789`，lib-0.12 的 GNU getopt 会把开头的 `-` 当成 RETURN_IN_ORDER。改为跟 4.3BSD-Reno 的 getopt.c 一起编，另加 `-Dindex=strchr -Drindex=strrchr`。
+- **update 找不到源码**：0.01 到 0.12 的 `/bin/update` 是同一个文件（md5 `7a59d491…`）。程序很简单：忽略 SIGTERM、SIGINT，关掉 0–19 号文件描述符，切到 `/`，然后每 30 秒 `sync()` 一次。按反汇编写回 C 后，用 gcc 1.40 -O 编出来的 0x88 字节代码，除了 11 个 call 的偏移，跟原版逐字节相同。
 
 ### 下一步
 
-- **第 3 阶段**：内存根盘上的工具：bash 1.12、grep 1.5、sed 1.08、basename（shellutils 1.5）、stty、uniq、update。
-- **第 4 阶段**：elvis 1.4（vi）、file。
+- **第 4 阶段**：bash 1.10。0.12 盘上的 `/bin/sh` 其实是 1992-03-01 的 bash 1.12 移植，1 月份原版的 sh 已经找不到，所以用当时更可能的 1.10（Net Gems 1991）配上 bash-1.12.lx 的改动。
+- **第 5 阶段**：elvis 1.4（vi）、file。
 - **最后**：带 RAMDISK 的内核 boot 盘，加上用以上程序做成的内存根盘。
 
 ---
@@ -148,11 +182,14 @@ The results stay under `/usr/src/rt` and do not replace the installed commands.
 
 | File | Purpose |
 |---|---|
-| `mkrt.sh` | host: `-p 1` builds `rt1.flp`, `-p 2` builds `rt2.flp` |
-| `rt.sh` | guest script on both floppies (bash 1.12) |
+| `mkrt.sh` | host: `-p N` builds the phase N floppy `rtN.flp` |
+| `rt.sh` | guest script, the same on every floppy (bash 1.12) |
+| `update.c` | source reconstructed from a disassembly of the stock 0.12 `/bin/update` |
+| `getopt.c` | 4.3BSD-Reno getopt (4.12, 1990-06-01), for uniq |
+| `gawk-2.11-linux.diff` | Linux port of gawk 2.11 |
 
 Host needs:
-- bash, git, gzip, tar, awk, `compress` (ncompress), unzip
+- bash, git, gzip, tar, awk, `compress` (ncompress), unzip, patch, python3
 - `mkfs.minix`/`fsck.minix` (util-linux)
 - `sudo mount -t minix -o loop`, which needs minix fs in the kernel
 
@@ -170,6 +207,13 @@ Host needs:
 | mkfs, mknod, mkswap, fsck | 0.12 (Linus) | oldlinux `bin-src/system-0.12.tar.Z` |
 | mount, umount | 0.12 (Linus) | oldlinux `bin-src/mount.c.Z`, `umount.c.Z` |
 | sync | — | `sync.c` written here, it just calls `sync()` |
+| basename, sleep | shellutils 1.5 | Net Gems 1991 CD `gnu/shellutils-1.5.tar.Z` |
+| grep, egrep | GNU grep 1.5 | oldlinux `bin-src/grep-1.5.tar.Z` |
+| sed | GNU sed 1.08 | Net Gems 1991 CD `gnu/sed-1.08.tar.Z` |
+| stty | 0.1 (Foard) | oldlinux `bin-src/stty.tar.Z` |
+| uniq | 4.3BSD-Reno 5.2 | oldlinux `bin-src/uniq.src.tar.Z`, with `getopt.c` from here |
+| update | — | `update.c` here, reconstructed from 0.12's `/bin/update` (below) |
+| gawk | 2.11 | Net Gems 1991 CD `usenet/comp.sources.unix/volume22/v22i087`–`v22i102`, plus `gawk-2.11-linux.diff` made from oldlinux `Linux-0.11/ports/gawk-diffs` (1991-12-11) |
 
 Some build helpers have not been rebuilt from source yet:
 - `tr` (`Linux-0.12/binaries/usr.bin/tr.Z`)
@@ -183,6 +227,7 @@ The full Net Gems 1991 CD is on [discmaster](http://discmaster.textfiles.com/) (
 ```
 ./mkrt.sh -p 1 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt1.flp
 ./mkrt.sh -p 2 -s /path/to/oldlinux-files -k /path/to/history -w /path/to/walnut-creek-mar92 -o rt2.flp
+./mkrt.sh -p 3 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt3.flp
 ```
 
 `-w` is any tree with `MSDOS/COMPRESS/COMP430S.ZIP` below it. A single file can be fetched from archive.org without the whole ISO: `https://archive.org/download/CDROM_March92/CDROM_March92.cdr/MSDOS%2FCOMPRESS%2FCOMP430S.ZIP`.
@@ -223,6 +268,20 @@ sh /mnt/rt.sh system --apply
 umount /dev/fd1
 ```
 
+### Phase 3: everyday tools for the RAM root
+
+After phase 1, with `rt3.flp` in drive B:
+
+```
+mount /dev/fd1 /mnt
+sh /mnt/rt.sh shellutils --apply
+sh /mnt/rt.sh grep --apply
+sh /mnt/rt.sh sed --apply
+sh /mnt/rt.sh misc --apply      # stty, uniq, update
+sh /mnt/rt.sh gawk --apply
+umount /dev/fd1
+```
+
 ### Results (86Box)
 
 - **libc**: of 231 members, only `_f_pow10.o` and `_f_tvc.o` differ from the official libc-0.12.a. The rest are byte-identical.
@@ -234,6 +293,7 @@ umount /dev/fd1
   - it also reads and writes files compatible with the system's existing compress.
 - **mkfs, fsck, mount, umount, mknod, mkswap, sync**: mkfs → fsck → mount → copy → umount → fsck on a blank floppy all work.
 - **fdisk**: shows the partition table correctly.
+- **Phase 3**: basename, sleep, grep -n, egrep -c, sed -n, stty, uniq -c (adjacent duplicates), uniq's illegal-option message, and gawk fields and sums all work.
 
 ### Findings and pitfalls
 
@@ -261,9 +321,17 @@ umount /dev/fd1
   - `testpad` runs from the build directory, so `.` must be in PATH.
 - **minix v1 names longer than 14 characters are silently truncated**, hence the short floppy names such as `fu-3.1.tar.Z` and `sys-0.12.tar.Z`.
 - **0.12 has no `/dev/zero`**.
+- **0.12 has no awk** (it does have sed). gawk 2.11 had already been ported to Linux (`Linux-0.11/ports/gawk-diffs`), so it is added here.
+  - The only gawk 2.11 source found is comp.sources.unix volume 22 (16 shar parts). mkrt.sh parses the parts with python instead of running the shar.
+  - `support/texinfo.tex.02` is 15 bytes short: control characters lost in transit, as Patch1 notes. The build does not need it.
+  - The Makefile hunks of gawk-diffs do not fit the posted Makefile, so they were redone by hand to the same effect: Sun MISSING commented out, a Linux MISSING block, `-O` without `-g`.
+- **shellutils 1.5 logname and test do not build**: logname needs `getlogin()`, missing from lib-0.12, and test.c clashes with unistd.h. The RAM root only needs basename and sleep, so `make -k` is used.
+- **grep 1.5's dfa.h has two `typedef int size_t;`**, clashing with the unsigned one in `<string.h>`. `-traditional` breaks string.h, so the two lines are removed.
+- **uniq needs a BSD getopt**: with its option string `-cdu123456789`, lib-0.12's GNU getopt takes the leading `-` as RETURN_IN_ORDER. It is built with the 4.3BSD-Reno getopt.c and `-Dindex=strchr -Drindex=strrchr`.
+- **No source for update**: `/bin/update` is the same file from 0.01 through 0.12 (md5 `7a59d491…`). It ignores SIGTERM and SIGINT, closes fds 0–19, changes to `/` and calls `sync()` every 30 seconds. Rewritten in C from the disassembly and built with gcc 1.40 -O, its 0x88 code bytes match the original except for 11 call offsets.
 
 ### Next
 
-- **Phase 3**: RAM-root tools: bash 1.12, grep 1.5, sed 1.08, basename (shellutils 1.5), stty, uniq, update.
-- **Phase 4**: elvis 1.4 (vi), file.
+- **Phase 4**: bash 1.10. The 0.12 root's `/bin/sh` is actually the 1992-03-01 bash 1.12 port; the January original is lost, so the more likely 1.10 (Net Gems 1991) is used with the bash-1.12.lx changes.
+- **Phase 5**: elvis 1.4 (vi), file.
 - **Finally**: a RAMDISK kernel boot floppy plus a RAM root image built from these programs.

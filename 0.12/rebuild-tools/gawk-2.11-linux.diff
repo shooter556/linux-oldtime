@@ -1,0 +1,275 @@
+diff -rc2N gawk-2.11/awk.h gawk-linux/awk.h
+*** gawk-2.11/awk.h
+--- gawk-linux/awk.h
+***************
+*** 43,50 ****
+  #endif
+  #else
+  extern char *alloca();
+  #endif
+  #ifdef SPRINTF_INT
+! extern int sprintf();
+  #else	/* not USG */
+  /* nasty nasty berkelixm */
+--- 43,52 ----
+  #endif
+  #else
++ #ifndef alloca
+  extern char *alloca();
+  #endif
++ #endif
+  #ifdef SPRINTF_INT
+! /* extern int sprintf(); XXX LINUX */
+  #else	/* not USG */
+  /* nasty nasty berkelixm */
+***************
+*** 79,86 ****
+  
+  /* extern int fprintf(FILE *, char *, ...); */
+! extern int fprintf();
+  extern int vfprintf();
+  #ifndef MSDOS
+! extern int fwrite(char *, int, int, FILE *);
+  #endif
+  extern int fflush(FILE *);
+--- 81,88 ----
+  
+  /* extern int fprintf(FILE *, char *, ...); */
+! /* extern int fprintf(); XXXL */
+  extern int vfprintf();
+  #ifndef MSDOS
+! /* extern int fwrite(char *, int, int, FILE *); XXXL */
+  #endif
+  extern int fflush(FILE *);
+***************
+*** 88,92 ****
+  extern int pclose(FILE *);
+  #ifndef MSDOS
+! extern int fputs(char *, FILE *);
+  #endif
+  extern void abort();
+--- 90,94 ----
+  extern int pclose(FILE *);
+  #ifndef MSDOS
+! /* extern int fputs(char *, FILE *); XXXL */
+  #endif
+  extern void abort();
+***************
+*** 94,98 ****
+--- 96,103 ----
+  extern void exit(int);
+  extern int system(char *);
++ #if 0
++ /* XXXL */
+  extern int sscanf(/* char *, char *, ... */);
++ #endif
+  
+  extern double atof(char *);
+***************
+*** 101,109 ****
+  extern int fseek(FILE *, long, int);
+  extern int close(int);
+! extern int open();
+  extern int pipe(int *);
+  extern int dup2(int, int);
+  #ifndef MSDOS
+! extern int unlink(char *);
+  #endif
+  extern int fork();
+--- 106,114 ----
+  extern int fseek(FILE *, long, int);
+  extern int close(int);
+! /* extern int open(); XXXL */
+  extern int pipe(int *);
+  extern int dup2(int, int);
+  #ifndef MSDOS
+! /* extern int unlink(char *); XXXL */
+  #endif
+  extern int fork();
+diff -rc2N gawk-2.11/awk.y gawk-linux/awk.y
+*** gawk-2.11/awk.y
+--- gawk-linux/awk.y
+***************
+*** 97,101 ****
+  %type <sval> func_name
+  %token <sval> FUNC_CALL NAME REGEXP
+! %token <lval> ERROR
+  %token <nodeval> NUMBER YSTRING
+  %token <nodetypeval> RELOP APPEND_OP
+--- 97,101 ----
+  %type <sval> func_name
+  %token <sval> FUNC_CALL NAME REGEXP
+! %token <lval> ERROR_TOK
+  %token <nodeval> NUMBER YSTRING
+  %token <nodetypeval> RELOP APPEND_OP
+***************
+*** 387,400 ****
+  nls
+  	: NEWLINE
+! 		{ $<nodetypeval>$ = NULL; }
+  	| nls NEWLINE
+! 		{ $<nodetypeval>$ = NULL; }
+  	;
+  
+  opt_nls
+  	: /* empty */
+! 		{ $<nodetypeval>$ = NULL; }
+  	| nls
+! 		{ $<nodetypeval>$ = NULL; }
+  	;
+  
+--- 387,400 ----
+  nls
+  	: NEWLINE
+! 		{ $<nodetypeval>$ = (NODETYPE) NULL; }
+  	| nls NEWLINE
+! 		{ $<nodetypeval>$ = (NODETYPE) NULL; }
+  	;
+  
+  opt_nls
+  	: /* empty */
+! 		{ $<nodetypeval>$ = (NODETYPE) NULL; }
+  	| nls
+! 		{ $<nodetypeval>$ = (NODETYPE) NULL; }
+  	;
+  
+***************
+*** 954,958 ****
+  				if (*lexptr++ == '\0') {
+  					yyerror("unterminated regexp ends with \\");
+! 					return ERROR;
+  				} else if (lexptr[-1] == '\n')
+  					goto retry;
+--- 954,958 ----
+  				if (*lexptr++ == '\0') {
+  					yyerror("unterminated regexp ends with \\");
+! 					return ERROR_TOK;
+  				} else if (lexptr[-1] == '\n')
+  					goto retry;
+***************
+*** 970,974 ****
+  				lexptr--;	/* so error messages work */
+  				yyerror("unterminated regexp");
+! 				return ERROR;
+  			}
+  		}
+--- 970,974 ----
+  				lexptr--;	/* so error messages work */
+  				yyerror("unterminated regexp");
+! 				return ERROR_TOK;
+  			}
+  		}
+***************
+*** 1164,1168 ****
+  				lexptr--;
+  				yyerror("unterminated string");
+! 				return ERROR;
+  			case '"':
+  				yylval.nodeval = make_str_node(tokstart + 1,
+--- 1164,1168 ----
+  				lexptr--;
+  				yyerror("unterminated string");
+! 				return ERROR_TOK;
+  			case '"':
+  				yylval.nodeval = make_str_node(tokstart + 1,
+***************
+*** 1172,1176 ****
+  			}
+  		}
+! 		return ERROR;
+  
+  	case '-':
+--- 1172,1176 ----
+  			}
+  		}
+! 		return ERROR_TOK;
+  
+  	case '-':
+***************
+*** 1257,1261 ****
+  			return LEX_AND;
+  		}
+! 		return ERROR;
+  
+  	case '|':
+--- 1257,1261 ----
+  			return LEX_AND;
+  		}
+! 		return ERROR_TOK;
+  
+  	case '|':
+***************
+*** 1280,1284 ****
+  	if (c != '_' && ! isalpha(c)) {
+  		yyerror("Invalid char '%c' in expression\n", c);
+! 		return ERROR;
+  	}
+  
+--- 1280,1284 ----
+  	if (c != '_' && ! isalpha(c)) {
+  		yyerror("Invalid char '%c' in expression\n", c);
+! 		return ERROR_TOK;
+  	}
+  
+diff -rc2N gawk-2.11/Makefile gawk-linux/Makefile
+*** gawk-2.11/Makefile
+--- gawk-linux/Makefile
+***************
+*** 59,63 ****
+  
+  # Sun running SunOS 4.x
+! MISSING = -DSTRERROR_MISSING -DSTRCASE_MISSING
+  
+  # SGI Personal Iris (Sys V derived)
+--- 59,63 ----
+  
+  # Sun running SunOS 4.x
+! # MISSING = -DSTRERROR_MISSING -DSTRCASE_MISSING
+  
+  # SGI Personal Iris (Sys V derived)
+***************
+*** 67,70 ****
+--- 67,75 ----
+  # MISSING = -DSTRERROR_MISSING
+  
++ # LINUX
++ MISSING = -DSPRINTF_INT -DTMPNAM_MISSING -DBLKSIZE_MISSING -DSTRCASE_MISSING \
++ 	-Dalloca=__builtin_alloca -DGCVT_MISSING -DRANDOM_MISSING \
++ 	-DBCOPY_MISSING -DSTRTOD_MISSING
++ 
+  # A generic 4.2 BSD machine
+  # (eliminate GETOPT_MISSING for 4.3 release)
+***************
+*** 83,91 ****
+  CC=		 gcc
+  
+! OPTIMIZE=	-O -g
+  PROFILE=	#-pg
+  DEBUG=		#-DDEBUG #-DMEMDEBUG #-DFUNC_TRACE #-DMPROF
+  DEBUGGER=	#-g -Bstatic
+! WARN=		#-W -Wunused -Wimplicit -Wreturn-type -Wcomment	# for gcc only
+  
+  # Parser to use on grammar -- if you don't have bison use the first one
+--- 88,96 ----
+  CC=		 gcc
+  
+! OPTIMIZE=	-O #-g
+  PROFILE=	#-pg
+  DEBUG=		#-DDEBUG #-DMEMDEBUG #-DFUNC_TRACE #-DMPROF
+  DEBUGGER=	#-g -Bstatic
+! WARN=		-W -Wunused -Wimplicit -Wreturn-type -Wcomment	# for gcc only
+  
+  # Parser to use on grammar -- if you don't have bison use the first one
+***************
+*** 155,159 ****
+  # rules to build gawk
+  gawk: $(ALLOBJS) $(GNUOBJS)
+! 	$(CC) -o gawk $(CFLAGS) $(ALLOBJS) $(GNUOBJS) -lm
+  
+  $(AWKOBJS): awk.h
+--- 160,164 ----
+  # rules to build gawk
+  gawk: $(ALLOBJS) $(GNUOBJS)
+! 	$(CC) -o gawk $(CFLAGS) $(ALLOBJS) $(GNUOBJS) #-lm
+  
+  $(AWKOBJS): awk.h

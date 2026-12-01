@@ -6,7 +6,7 @@ SRC=${OLDLINUX:-}
 NG= HIST= WC= OUT= PH= FORCE=0
 
 usage() {
-    echo "Usage: $(basename "$0") -p|--phase 1|2 -s|--source DIR -k|--history DIR [-g|--netgems DIR] [-w|--walnut DIR] -o|--output FLOPPY_IMAGE [-f|--force]"
+    echo "Usage: $(basename "$0") -p|--phase 1|2|3 -s|--source DIR -k|--history DIR [-g|--netgems DIR] [-w|--walnut DIR] -o|--output FLOPPY_IMAGE [-f|--force]"
     echo
     echo "Build a 1.44M minix v1 floppy (mkfs.minix -1 -n 14, filled through sudo mount -o loop)"
     echo "for rebuilding the root tools from source on Linux 0.12 with gcc 1.40. Both phases"
@@ -17,8 +17,11 @@ usage() {
     echo "  phase 2 (rt2.flp): compress 4.3d, fdisk 0.91 (+ hdreg.h from its ioctl.patch, fdisk.c"
     echo "    flushing its prompts), system-0.12 (mkfs mknod mkswap fsck), mount, umount, sync.c."
     echo "    Needs -w."
+    echo "  phase 3 (rt3.flp): shellutils 1.5, grep 1.5 (dfa.h without its size_t typedef),"
+    echo "    sed 1.08, stty 0.1, uniq 5.2 (+ 4.3BSD-Reno getopt.c), update.c (reconstructed),"
+    echo "    gawk 2.11 (unpacked from comp.sources.unix v22i087-102, + gawk-2.11-linux.diff). Needs -g."
     echo
-    echo "  -p, --phase N      1 or 2"
+    echo "  -p, --phase N      1, 2 or 3"
     echo "  -s, --source DIR   oldlinux-files tree (default: \$OLDLINUX)"
     echo "  -k, --history DIR  Linux history.git clone (tag 0.12 gives include/)"
     echo "  -g, --netgems DIR  NetGems 1991 CD tree (its gnu/ holds the GNU sources)"
@@ -43,13 +46,13 @@ while [ $# -gt 0 ]; do
         *) usage ;;
     esac
 done
-case "$PH" in 1|2) ;; *) usage ;; esac
+case "$PH" in 1|2|3) ;; *) usage ;; esac
 [ -n "$OUT" ] && [ -n "$SRC" ] && [ -n "$HIST" ] || usage
 [ $PH = 2 ] || [ -n "$NG" ] || usage
-[ $PH = 1 ] || [ -n "$WC" ] || usage
+[ $PH != 2 ] || [ -n "$WC" ] || usage
 git -C "$HIST" rev-parse -q --verify 0.12 >/dev/null || { echo "[ERROR] no tag 0.12 in '$HIST'" >&2; exit 1; }
 [ ! -e "$OUT" ] || [ $FORCE = 1 ] || { echo "[ERROR] $OUT exists (use -f)" >&2; exit 1; }
-for c in compress mkfs.minix fsck.minix unzip; do
+for c in compress mkfs.minix fsck.minix unzip patch python3; do
     command -v $c >/dev/null || { echo "[ERROR] need $c" >&2; exit 1; }
 done
 need() { for f; do [ -f "$f" ] || { echo "[ERROR] missing $f" >&2; exit 1; }; done; }
@@ -148,6 +151,55 @@ EOF
         awk '$0 == "\t\tfputs(mesg, stdout);" { $0 = "\t\tfputs(mesg, stdout), fflush(stdout);"; n++ } { print } END { exit n != 1 }' > "$R/fdisk.c" ||
         { echo "[ERROR] fdisk.c not patched" >&2; exit 1; }
     printf '#include <unistd.h>\n\nint main(void)\n{\n\tsync();\n\treturn 0;\n}\n' > "$R/sync.c"
+    ;;
+3)
+    O=$SRC/bin-src
+    V=$NG/usenet/comp.sources.unix/volume22
+    GAWK_PARTS=$(for i in $(seq 87 102); do echo "$V/v22i$(printf %03d $i).Z"; done)
+    need "$NG/gnu/shellutils-1.5.tar.Z" "$NG/gnu/sed-1.08.tar.Z" "$O/grep-1.5.tar.Z" "$O/stty.tar.Z" "$O/uniq.src.tar.Z" \
+         "$HERE/update.c" "$HERE/getopt.c" "$HERE/gawk-2.11-linux.diff" $GAWK_PARTS
+    cp "$NG/gnu/shellutils-1.5.tar.Z" "$R/su-1.5.tar.Z"
+    cp "$NG/gnu/sed-1.08.tar.Z" "$O/grep-1.5.tar.Z" "$O/stty.tar.Z" "$R/"
+    cp "$O/uniq.src.tar.Z" "$R/uniq.tar.Z"
+    cp "$HERE/update.c" "$HERE/getopt.c" "$R/"
+    # dfa.h's two "typedef int size_t" clash with the unsigned one in <string.h>
+    gzip -dc "$O/grep-1.5.tar.Z" | tar xOf - grep-1.5/dfa.h |
+        awk '$0 == "typedef int size_t;" { $0 = "/* size_t comes from <string.h> */"; n++ } { print } END { exit n != 2 }' > "$R/dfa.h" ||
+        { echo "[ERROR] dfa.h not patched" >&2; exit 1; }
+    # gawk 2.11 as posted to comp.sources.unix (Patch1 is only packing notes), plus the Linux port.
+    # The shar parts are parsed, not run.
+    mkdir "$W/x/gawk-2.11"
+    python3 -I - "$W/x/gawk-2.11" $GAWK_PARTS <<'PYEOF'
+import os, re, subprocess, sys
+out, files = sys.argv[1], {}
+for art in sys.argv[2:]:
+    lines = subprocess.run(['gzip', '-dc', art], check=True, capture_output=True).stdout.decode('latin-1').split('\n')
+    i = 0
+    while i < len(lines):
+        m = re.match(r"\s*sed \"s/\^X//\" >'([^']+)' <<'(\w+)'$", lines[i])
+        if m:
+            name, end, body = m.group(1), m.group(2), []
+            i += 1
+            while lines[i] != end:
+                body.append(lines[i][1:] if lines[i].startswith('X') else lines[i])
+                i += 1
+            files[os.path.normpath(name)] = '\n'.join(body) + '\n'
+        i += 1
+for name, data in files.items():
+    p = os.path.join(out, name)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, 'w', encoding='latin-1').write(data)
+for base in ('regex.c', 'support/texinfo.tex'):
+    with open(os.path.join(out, base), 'w', encoding='latin-1') as f:
+        for n in sorted(n for n in files if n.startswith(base + '.0')):
+            f.write(files[n])
+            os.remove(os.path.join(out, n))
+PYEOF
+    grep -q 'PATCHLEVEL	1' "$W/x/gawk-2.11/patchlevel.h" || { echo "[ERROR] gawk 2.11 not unpacked" >&2; exit 1; }
+    patch -s -d "$W/x/gawk-2.11" -p1 < "$HERE/gawk-2.11-linux.diff"
+    # the 7-part manual is not needed on the floppy
+    rm -f "$W/x/gawk-2.11"/gawk.texinfo.0*
+    tar --format=v7 --owner=0 --group=0 --sort=name -cf - -C "$W/x" gawk-2.11 | compress -c > "$R/gk-2.11.tar.Z"
     ;;
 esac
 

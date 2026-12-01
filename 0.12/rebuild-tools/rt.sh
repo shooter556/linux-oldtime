@@ -1,6 +1,7 @@
 # Rebuild the root tools from source on Linux 0.12 (bash 1.12) with gcc 1.40.
 # rt1.flp (phase 1): libc-0.12, fileutils 3.1, textutils 1.1, tar 1.10.
 # rt2.flp (phase 2): compress 4.3d, fdisk 0.91, mkfs/mknod/mkswap/fsck, mount/umount, sync.
+# rt3.flp (phase 3): shellutils 1.5, grep 1.5, sed 1.08, stty, uniq, update, gawk 2.11.
 # The floppy is a minix fs in drive B:  mount /dev/fd1 /mnt; sh /mnt/rt.sh env -n
 M=/mnt
 DIR=/usr/src/rt
@@ -21,6 +22,12 @@ usage() {
   echo "  fdisk      build fdisk 0.91 in $DIR/fdisk (hdreg.h with HDIO_REQ from its ioctl.patch,"
   echo "             fdisk.c with fflush after each prompt)"
   echo "  system     build mkfs mknod mkswap fsck mount umount sync in $DIR/system"
+  echo "rt3.flp steps (after phase 1):"
+  echo "  shellutils configure + make shellutils-1.5 (logname and test don't build, not needed)"
+  echo "  grep       make grep and egrep in $DIR/grep-1.5 (dfa.h without its size_t typedefs)"
+  echo "  sed        configure + make sed-1.08"
+  echo "  misc       build stty, uniq (with 4.3BSD-Reno getopt.c) and update"
+  echo "  gawk       make gawk-2.11 (Linux port already applied)"
   echo "  -n, --dry-run  print commands only;  -a, --apply  really run"
   exit 1
 }
@@ -142,6 +149,45 @@ system)
   # same flags as the Makefile's CC
   run "for p in mount umount sync; do gcc -Wall -O -finline-functions -fstrength-reduce -o \$p \$p.c || exit 1; done"
   echo "done: the programs are in $DIR/{compress,fdisk,system}"
+  ;;
+shellutils)
+  untar su-1.5.tar.Z shellutils-1.5
+  run "CC=gcc sh ./configure"
+  fixmk
+  # logname needs getlogin() and test.c clashes with unistd.h; only basename and sleep are needed
+  run "make -k; test -f src/basename -a -f src/sleep"
+  echo "next: sh $M/rt.sh grep --apply"
+  ;;
+grep)
+  untar grep-1.5.tar.Z grep-1.5
+  run "rm -f dfa.h; cp $M/dfa.h dfa.h"
+  # "make" alone would also run tests/regress.sh, which needs awk
+  run "make CC=gcc 'CFLAGS=-O -DUSG' grep egrep"
+  echo "next: sh $M/rt.sh sed --apply"
+  ;;
+sed)
+  untar sed-1.08.tar.Z sed-1.08
+  run "CC=gcc sh ./configure"
+  run "sed -e 's/^CFLAGS = -g /CFLAGS = -O /' -e 's/^LDFLAGS = -g/LDFLAGS =/' Makefile > Makefile.rt"
+  run "mv Makefile.rt Makefile"
+  run "make"
+  echo "next: sh $M/rt.sh misc --apply"
+  ;;
+misc)
+  run "cd $DIR; rm -rf stty uniq update; mkdir stty update"
+  # stty.tar.Z also holds Foard's binary, kept as stty.orig
+  run "cd $DIR/stty; compress -d < $M/stty.tar.Z | tar xf -; mv stty stty.orig"
+  run "gcc -O -o stty stty.c"
+  # uniq's "-cdu123456789" option string needs a BSD getopt; lib-0.12 has GNU getopt
+  run "cd $DIR; compress -d < $M/uniq.tar.Z | tar xf -; cd uniq; cp $M/getopt.c getopt.c"
+  run "gcc -O -Dindex=strchr -Drindex=strrchr -o uniq uniq.c getopt.c"
+  run "cd $DIR/update; cp $M/update.c update.c; gcc -O -o update update.c"
+  echo "next: sh $M/rt.sh gawk --apply"
+  ;;
+gawk)
+  untar gk-2.11.tar.Z gawk-2.11
+  run "make gawk"
+  echo "done: the programs are in $DIR/{shellutils-1.5/src,grep-1.5,sed-1.08,stty,uniq,update,gawk-2.11}"
   ;;
 *) usage ;;
 esac
