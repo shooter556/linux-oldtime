@@ -1,11 +1,13 @@
-# rt phase 1 for Linux 0.12 (bash 1.12): libc-0.12 from source, then fileutils 3.1,
-# textutils 1.1, tar 1.10 with gcc 1.40. rt1.flp is a minix floppy in drive B:
-#   mount /dev/fd1 /mnt; sh /mnt/rt.sh env -n
+# Rebuild the root tools from source on Linux 0.12 (bash 1.12) with gcc 1.40.
+# rt1.flp (phase 1): libc-0.12, fileutils 3.1, textutils 1.1, tar 1.10.
+# rt2.flp (phase 2): compress 4.3d, fdisk 0.91, mkfs/mknod/mkswap/fsck, mount/umount, sync.
+# The floppy is a minix fs in drive B:  mount /dev/fd1 /mnt; sh /mnt/rt.sh env -n
 M=/mnt
 DIR=/usr/src/rt
 
 usage() {
-  echo "usage: sh $M/rt.sh env|libc|fileutils|textutils|tar -n|--dry-run|-a|--apply"
+  echo "usage: sh $M/rt.sh STEP -n|--dry-run|-a|--apply"
+  echo "rt1.flp steps:"
   echo "  env        gccsw 1.40, overlay 0.12 headers on /usr/include (backup"
   echo "             $DIR/include-orig.tar), /usr/bin/tr, bison 1.14, /bin/echo from echo.c"
   echo "  libc       build lib-0.12 (string.h swapped to the int-strlen one meanwhile), compare"
@@ -14,6 +16,11 @@ usage() {
   echo "  fileutils  configure + make fileutils-3.1 in $DIR"
   echo "  textutils  configure + make textutils-1.1 in $DIR (lib/regex.c without -O)"
   echo "  tar        make tar-1.10 in $DIR"
+  echo "rt2.flp steps (after phase 1):"
+  echo "  compress   build compress 4.3d in $DIR/compress"
+  echo "  fdisk      build fdisk 0.91 in $DIR/fdisk (hdreg.h with HDIO_REQ from its ioctl.patch,"
+  echo "             fdisk.c with fflush after each prompt)"
+  echo "  system     build mkfs mknod mkswap fsck mount umount sync in $DIR/system"
   echo "  -n, --dry-run  print commands only;  -a, --apply  really run"
   exit 1
 }
@@ -110,6 +117,31 @@ tar)
   # testpad is run from the build directory
   run "PATH=.:\$PATH make tar 'DEFS=-DUSG -DSIGNAL_VOID -DHAVE_SIZE_T -DMAXNAMLEN=255 -DHAVE_STRSTR -Dvalloc=tar_valloc' 'DEF_AR_FILE=\\\"-\\\"' COPTS=-O 'YACC=bison -y'"
   echo "done: the programs are in $DIR/{fileutils-3.1/src,textutils-1.1/src,tar-1.10}"
+  ;;
+compress)
+  untar c43d.tar.Z compress
+  run "cp compusi.uni compusi.c"
+  # makefile.uni: CFLAGS=-DUNIX -DNDEBUG, linked with cc
+  run "gcc -O -DUNIX -DNDEBUG -c compress.c compusi.c compapi.c"
+  run "gcc -o compress compress.o compusi.o compapi.o"
+  echo "next: sh $M/rt.sh fdisk --apply"
+  ;;
+fdisk)
+  untar fd-0.91.tar.Z fdisk
+  run "rm -f fdisk fdisk.o"
+  run "mkdir linux; cp $M/hdreg.h linux/hdreg.h"
+  # prompts flushed before reading the answer (libc-0.12 stdout is buffered)
+  run "rm -f fdisk.c; cp $M/fdisk.c fdisk.c"
+  run "make CC=gcc 'CFLAGS=-Wall -O -fcombine-regs -fstrength-reduce -I.'"
+  echo "next: sh $M/rt.sh system --apply"
+  ;;
+system)
+  untar sys-0.12.tar.Z system
+  run "compress -d < $M/mount.c.Z > mount.c; compress -d < $M/umount.c.Z > umount.c; cp $M/sync.c sync.c"
+  run "make mkfs mknod mkswap fsck"
+  # same flags as the Makefile's CC
+  run "for p in mount umount sync; do gcc -Wall -O -finline-functions -fstrength-reduce -o \$p \$p.c || exit 1; done"
+  echo "done: the programs are in $DIR/{compress,fdisk,system}"
   ;;
 *) usage ;;
 esac
