@@ -23,6 +23,7 @@
 | `update.c` | 照 0.12 原版 `/bin/update` 反汇编还原的源码 |
 | `getopt.c` | 4.3BSD-Reno 的 getopt（4.12，1990-06-01），uniq 用 |
 | `gawk-2.11-linux.diff` | gawk 2.11 的 Linux 移植补丁 |
+| `bash-1.10-linux.diff` | 把 bash-1.12.lx 的 Linux 改动移到 bash 1.10 上 |
 
 主机需要：bash、git、gzip、tar、awk、`compress`（ncompress）、unzip、patch、python3、`mkfs.minix`/`fsck.minix`（util-linux），还要能 `sudo mount -t minix -o loop`（内核要有 minix 文件系统）。
 
@@ -46,6 +47,7 @@
 | stty | 0.1（Foard） | oldlinux `bin-src/stty.tar.Z` |
 | uniq | 4.3BSD-Reno 5.2 | oldlinux `bin-src/uniq.src.tar.Z`，配本目录的 `getopt.c` |
 | update | — | 本目录的 `update.c`，从 0.12 的 `/bin/update` 反汇编还原（见下） |
+| bash | 1.10 | Net Gems 1991 光盘 `gnu/bash-1.10.tar.Z`，打上本目录的 `bash-1.10-linux.diff` |
 | gawk | 2.11 | Net Gems 1991 光盘 `usenet/comp.sources.unix/volume22/v22i087`–`v22i102`，打上 oldlinux `Linux-0.11/ports/gawk-diffs`（1991-12-11）整理成的 `gawk-2.11-linux.diff` |
 
 构建期间用到、这一轮还没有从源码重编的：`tr`（`Linux-0.12/binaries/usr.bin/tr.Z`）、bison 1.14（`compilers/bison.tar.Z`），以及自己写的 `/bin/echo`（0.12 的 echo 只是 bash 内建命令，make 直接执行命令时找不到）。
@@ -58,6 +60,7 @@ Net Gems 1991 的完整光盘可以在 [discmaster](http://discmaster.textfiles.
 ./mkrt.sh -p 1 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt1.flp
 ./mkrt.sh -p 2 -s /path/to/oldlinux-files -k /path/to/history -w /path/to/walnut-creek-mar92 -o rt2.flp
 ./mkrt.sh -p 3 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt3.flp
+./mkrt.sh -p 4 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt4.flp
 ```
 
 `-w` 指向光盘目录树，只要底下有 `MSDOS/COMPRESS/COMP430S.ZIP` 就行。单个文件可以直接从 archive.org 下载，不用下整张 ISO：`https://archive.org/download/CDROM_March92/CDROM_March92.cdr/MSDOS%2FCOMPRESS%2FCOMP430S.ZIP`。
@@ -112,6 +115,16 @@ sh /mnt/rt.sh gawk --apply
 umount /dev/fd1
 ```
 
+### 第 4 阶段：bash 1.10
+
+装完第 1、3 阶段后（编译时要用第 3 阶段的 `sleep`），B 驱动器换成 `rt4.flp`：
+
+```
+mount /dev/fd1 /mnt
+sh /mnt/rt.sh bash --apply
+umount /dev/fd1
+```
+
 ### 验证结果（86Box）
 
 - **libc**：231 个成员里，只有 `_f_pow10.o`、`_f_tvc.o` 跟官方 libc-0.12.a 不同，其余逐字节一致。
@@ -124,6 +137,7 @@ umount /dev/fd1
 - **mkfs、fsck、mount、umount、mknod、mkswap、sync**：在一张空软盘上 mkfs → fsck → mount → 拷文件 → umount → fsck，全部正常。
 - **fdisk**：能正确显示分区表。
 - **第 3 阶段**：basename、sleep、grep -n、egrep -c、sed -n、stty、uniq -c（相邻重复行计数）、uniq 的非法选项提示、gawk 的字段、求和都正常。
+- **bash 1.10**：`$BASH_VERSION` 是 1.10.1，for 循环加管道、函数、`$[ ]`、case 都正常，大小 250880 字节。
 
 ### 发现和坑
 
@@ -160,9 +174,16 @@ umount /dev/fd1
 - **uniq 要 BSD 的 getopt**：它的选项串是 `-cdu123456789`，lib-0.12 的 GNU getopt 会把开头的 `-` 当成 RETURN_IN_ORDER。改为跟 4.3BSD-Reno 的 getopt.c 一起编，另加 `-Dindex=strchr -Drindex=strrchr`。
 - **update 找不到源码**：0.01 到 0.12 的 `/bin/update` 是同一个文件（md5 `7a59d491…`）。程序很简单：忽略 SIGTERM、SIGINT，关掉 0–19 号文件描述符，切到 `/`，然后每 30 秒 `sync()` 一次。按反汇编写回 C 后，用 gcc 1.40 -O 编出来的 0x88 字节代码，除了 11 个 call 的偏移，跟原版逐字节相同。
 
+- **bash 的版本**：现在流传的 0.12 root 盘（`images/rootimage-0.12.Z`）上的 `/bin/sh`，跟 `bin-src/bash-1.12.tar.Z` 里 1992-03-01 的 bash 1.12 移植是同一个文件，1992 年 1 月原版的 sh 已经找不到了。0.11 root 盘上的是 bash 1.05。这里用当时更可能的 1.10（Net Gems 1991），配上 bash-1.12.lx 的 Linux 改动：
+  - `general.c` 保留 1.10 原样，因为 lib-0.12 没有 `getdtablesize()`；
+  - cpp-Makefile 里 Linux 的 `TERMCAP_LIB` 留空，lib-0.12 自带 tgetent 等函数；
+  - `newversion.c` 要比较浮点数，gnulib 里没有 `__cmpsf2`，所以先用 `gcc -m80387` 编好 `newversion.aux`；
+  - 0.12 没有 awk，Makefile 里的 `SQUASH_BLANKS` 改用它注释里给的 `cat -s`；
+  - `builtins/psize.sh` 用 `sleep` 量管道大小，0.12 没有 sleep，借用第 3 阶段编出的那个。
+- **bash 1.10 和 1.12 的算术展开里都不认 `$变量`**：`$((i*2))` 可以，`$(($i*2))`、`$(( $1 * 2 ))` 会报语法错误。0.12 原版的 sh 也一样。
+
 ### 下一步
 
-- **第 4 阶段**：bash 1.10。0.12 盘上的 `/bin/sh` 其实是 1992-03-01 的 bash 1.12 移植，1 月份原版的 sh 已经找不到，所以用当时更可能的 1.10（Net Gems 1991）配上 bash-1.12.lx 的改动。
 - **第 5 阶段**：elvis 1.4（vi）、file。
 - **最后**：带 RAMDISK 的内核 boot 盘，加上用以上程序做成的内存根盘。
 
@@ -187,6 +208,7 @@ The results stay under `/usr/src/rt` and do not replace the installed commands.
 | `update.c` | source reconstructed from a disassembly of the stock 0.12 `/bin/update` |
 | `getopt.c` | 4.3BSD-Reno getopt (4.12, 1990-06-01), for uniq |
 | `gawk-2.11-linux.diff` | Linux port of gawk 2.11 |
+| `bash-1.10-linux.diff` | the bash-1.12.lx Linux changes carried over to bash 1.10 |
 
 Host needs:
 - bash, git, gzip, tar, awk, `compress` (ncompress), unzip, patch, python3
@@ -213,6 +235,7 @@ Host needs:
 | stty | 0.1 (Foard) | oldlinux `bin-src/stty.tar.Z` |
 | uniq | 4.3BSD-Reno 5.2 | oldlinux `bin-src/uniq.src.tar.Z`, with `getopt.c` from here |
 | update | — | `update.c` here, reconstructed from 0.12's `/bin/update` (below) |
+| bash | 1.10 | Net Gems 1991 CD `gnu/bash-1.10.tar.Z`, plus `bash-1.10-linux.diff` from here |
 | gawk | 2.11 | Net Gems 1991 CD `usenet/comp.sources.unix/volume22/v22i087`–`v22i102`, plus `gawk-2.11-linux.diff` made from oldlinux `Linux-0.11/ports/gawk-diffs` (1991-12-11) |
 
 Some build helpers have not been rebuilt from source yet:
@@ -228,6 +251,7 @@ The full Net Gems 1991 CD is on [discmaster](http://discmaster.textfiles.com/) (
 ./mkrt.sh -p 1 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt1.flp
 ./mkrt.sh -p 2 -s /path/to/oldlinux-files -k /path/to/history -w /path/to/walnut-creek-mar92 -o rt2.flp
 ./mkrt.sh -p 3 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt3.flp
+./mkrt.sh -p 4 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt4.flp
 ```
 
 `-w` is any tree with `MSDOS/COMPRESS/COMP430S.ZIP` below it. A single file can be fetched from archive.org without the whole ISO: `https://archive.org/download/CDROM_March92/CDROM_March92.cdr/MSDOS%2FCOMPRESS%2FCOMP430S.ZIP`.
@@ -282,6 +306,16 @@ sh /mnt/rt.sh gawk --apply
 umount /dev/fd1
 ```
 
+### Phase 4: bash 1.10
+
+After phases 1 and 3 (the build uses the phase 3 `sleep`), with `rt4.flp` in drive B:
+
+```
+mount /dev/fd1 /mnt
+sh /mnt/rt.sh bash --apply
+umount /dev/fd1
+```
+
 ### Results (86Box)
 
 - **libc**: of 231 members, only `_f_pow10.o` and `_f_tvc.o` differ from the official libc-0.12.a. The rest are byte-identical.
@@ -294,6 +328,7 @@ umount /dev/fd1
 - **mkfs, fsck, mount, umount, mknod, mkswap, sync**: mkfs → fsck → mount → copy → umount → fsck on a blank floppy all work.
 - **fdisk**: shows the partition table correctly.
 - **Phase 3**: basename, sleep, grep -n, egrep -c, sed -n, stty, uniq -c (adjacent duplicates), uniq's illegal-option message, and gawk fields and sums all work.
+- **bash 1.10**: `$BASH_VERSION` is 1.10.1; for loops with pipes, functions, `$[ ]` and case work. Size 250880 bytes.
 
 ### Findings and pitfalls
 
@@ -330,8 +365,15 @@ umount /dev/fd1
 - **uniq needs a BSD getopt**: with its option string `-cdu123456789`, lib-0.12's GNU getopt takes the leading `-` as RETURN_IN_ORDER. It is built with the 4.3BSD-Reno getopt.c and `-Dindex=strchr -Drindex=strrchr`.
 - **No source for update**: `/bin/update` is the same file from 0.01 through 0.12 (md5 `7a59d491…`). It ignores SIGTERM and SIGINT, closes fds 0–19, changes to `/` and calls `sync()` every 30 seconds. Rewritten in C from the disassembly and built with gcc 1.40 -O, its 0x88 code bytes match the original except for 11 call offsets.
 
+- **bash version**: the `/bin/sh` on the 0.12 root image in circulation (`images/rootimage-0.12.Z`) is the same file as the 1992-03-01 bash 1.12 port in `bin-src/bash-1.12.tar.Z`; the January 1992 original is lost. The 0.11 root has bash 1.05. The more likely 1.10 (Net Gems 1991) is used here, with the Linux changes of bash-1.12.lx:
+  - `general.c` stays as in 1.10, since lib-0.12 has no `getdtablesize()`;
+  - Linux's `TERMCAP_LIB` in cpp-Makefile is empty, because lib-0.12 has tgetent and friends;
+  - `newversion.c` compares floats and gnulib lacks `__cmpsf2`, so `newversion.aux` is built first with `gcc -m80387`;
+  - 0.12 has no awk, so `SQUASH_BLANKS` is the `cat -s` the Makefile itself suggests;
+  - `builtins/psize.sh` measures the pipe size with `sleep`, which 0.12 lacks; the phase 3 one is used.
+- **Arithmetic expansion in bash 1.10 and 1.12 does not take `$var`**: `$((i*2))` works, `$(($i*2))` and `$(( $1 * 2 ))` are syntax errors. The stock 0.12 sh behaves the same.
+
 ### Next
 
-- **Phase 4**: bash 1.10. The 0.12 root's `/bin/sh` is actually the 1992-03-01 bash 1.12 port; the January original is lost, so the more likely 1.10 (Net Gems 1991) is used with the bash-1.12.lx changes.
 - **Phase 5**: elvis 1.4 (vi), file.
 - **Finally**: a RAMDISK kernel boot floppy plus a RAM root image built from these programs.

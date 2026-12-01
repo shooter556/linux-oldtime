@@ -6,7 +6,7 @@ SRC=${OLDLINUX:-}
 NG= HIST= WC= OUT= PH= FORCE=0
 
 usage() {
-    echo "Usage: $(basename "$0") -p|--phase 1|2|3 -s|--source DIR -k|--history DIR [-g|--netgems DIR] [-w|--walnut DIR] -o|--output FLOPPY_IMAGE [-f|--force]"
+    echo "Usage: $(basename "$0") -p|--phase 1|2|3|4 -s|--source DIR -k|--history DIR [-g|--netgems DIR] [-w|--walnut DIR] -o|--output FLOPPY_IMAGE [-f|--force]"
     echo
     echo "Build a 1.44M minix v1 floppy (mkfs.minix -1 -n 14, filled through sudo mount -o loop)"
     echo "for rebuilding the root tools from source on Linux 0.12 with gcc 1.40. Both phases"
@@ -20,8 +20,9 @@ usage() {
     echo "  phase 3 (rt3.flp): shellutils 1.5, grep 1.5 (dfa.h without its size_t typedef),"
     echo "    sed 1.08, stty 0.1, uniq 5.2 (+ 4.3BSD-Reno getopt.c), update.c (reconstructed),"
     echo "    gawk 2.11 (unpacked from comp.sources.unix v22i087-102, + gawk-2.11-linux.diff). Needs -g."
+    echo "  phase 4 (rt4.flp): bash 1.10 with bash-1.10-linux.diff (the bash-1.12.lx changes) applied. Needs -g."
     echo
-    echo "  -p, --phase N      1, 2 or 3"
+    echo "  -p, --phase N      1, 2, 3 or 4"
     echo "  -s, --source DIR   oldlinux-files tree (default: \$OLDLINUX)"
     echo "  -k, --history DIR  Linux history.git clone (tag 0.12 gives include/)"
     echo "  -g, --netgems DIR  NetGems 1991 CD tree (its gnu/ holds the GNU sources)"
@@ -46,7 +47,7 @@ while [ $# -gt 0 ]; do
         *) usage ;;
     esac
 done
-case "$PH" in 1|2|3) ;; *) usage ;; esac
+case "$PH" in 1|2|3|4) ;; *) usage ;; esac
 [ -n "$OUT" ] && [ -n "$SRC" ] && [ -n "$HIST" ] || usage
 [ $PH = 2 ] || [ -n "$NG" ] || usage
 [ $PH != 2 ] || [ -n "$WC" ] || usage
@@ -200,6 +201,12 @@ PYEOF
     # the 7-part manual is not needed on the floppy
     rm -f "$W/x/gawk-2.11"/gawk.texinfo.0*
     tar --format=v7 --owner=0 --group=0 --sort=name -cf - -C "$W/x" gawk-2.11 | compress -c > "$R/gk-2.11.tar.Z"
+    ;;
+4)
+    need "$NG/gnu/bash-1.10.tar.Z" "$HERE/bash-1.10-linux.diff"
+    gzip -dc "$NG/gnu/bash-1.10.tar.Z" | tar xf - -C "$W/x"
+    patch -s -d "$W/x/bash-1.10" -p1 < "$HERE/bash-1.10-linux.diff"
+    tar --format=v7 --owner=0 --group=0 --sort=name -cf - -C "$W/x" bash-1.10 | compress -c > "$R/ba-1.10.tar.Z"
     ;;
 esac
 

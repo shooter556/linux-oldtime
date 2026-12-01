@@ -2,6 +2,7 @@
 # rt1.flp (phase 1): libc-0.12, fileutils 3.1, textutils 1.1, tar 1.10.
 # rt2.flp (phase 2): compress 4.3d, fdisk 0.91, mkfs/mknod/mkswap/fsck, mount/umount, sync.
 # rt3.flp (phase 3): shellutils 1.5, grep 1.5, sed 1.08, stty, uniq, update, gawk 2.11.
+# rt4.flp (phase 4): bash 1.10.
 # The floppy is a minix fs in drive B:  mount /dev/fd1 /mnt; sh /mnt/rt.sh env -n
 M=/mnt
 DIR=/usr/src/rt
@@ -28,6 +29,8 @@ usage() {
   echo "  sed        configure + make sed-1.08"
   echo "  misc       build stty, uniq (with 4.3BSD-Reno getopt.c) and update"
   echo "  gawk       make gawk-2.11 (Linux port already applied)"
+  echo "rt4.flp steps (after phases 1 and 3):"
+  echo "  bash       make bash-1.10 (bash-1.12.lx changes already applied)"
   echo "  -n, --dry-run  print commands only;  -a, --apply  really run"
   exit 1
 }
@@ -188,6 +191,14 @@ gawk)
   untar gk-2.11.tar.Z gawk-2.11
   run "make gawk"
   echo "done: the programs are in $DIR/{shellutils-1.5/src,grep-1.5,sed-1.08,stty,uniq,update,gawk-2.11}"
+  ;;
+bash)
+  untar ba-1.10.tar.Z bash-1.10
+  # newversion.c compares floats and gnulib has no __cmpsf2: let gcc use the 387
+  run "gcc -m80387 -O -o newversion.aux newversion.c"
+  # builtins/psize.sh pipes into sleep (shellutils, phase 3); mksysdefs' who, awk and id are optional
+  run "PATH=$DIR/shellutils-1.5/src:\$PATH make CC=gcc 'SQUASH_BLANKS=cat -s'"
+  echo "done: $DIR/bash-1.10/bash"
   ;;
 *) usage ;;
 esac

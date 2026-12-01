@@ -1,0 +1,319 @@
+diff -rc2N bash-1.10/builtins/Makefile bash-linux/builtins/Makefile
+*** bash-1.10/builtins/Makefile
+--- bash-linux/builtins/Makefile
+***************
+*** 3,7 ****
+  MKBUILTINS = ./mkbuiltins
+  RANLIB = /usr/bin/ranlib
+! CFLAGS = -g -I.. -I.
+  SHELL = /bin/sh
+  CC = cc
+--- 3,7 ----
+  MKBUILTINS = ./mkbuiltins
+  RANLIB = /usr/bin/ranlib
+! CFLAGS = -O -I.. -I.
+  SHELL = /bin/sh
+  CC = cc
+***************
+*** 39,48 ****
+  STATIC_SOURCE = common.c getopt.c getopt.h
+  
+! OFILES = alias.o bind.o break.o builtin.o cd.o colon.o command.o \
+  	common.o declare.o echo.o enable.o eval.o exec.o exit.o \
+  	fc.o fg_bg.o hash.o help.o history.o jobs.o kill.o \
+  	let.o read.o return.o set.o setattr.o shift.o source.o \
+  	suspend.o test.o times.o trap.o type.o ulimit.o umask.o \
+! 	wait.o getopts.o getopt.o builtins.o
+  
+  THINGS_TO_TAR = $(DEFS) $(STATIC_SOURCE) Makefile ChangeLog
+--- 39,48 ----
+  STATIC_SOURCE = common.c getopt.c getopt.h
+  
+! OFILES = builtins.o alias.o bind.o break.o builtin.o cd.o colon.o command.o \
+  	common.o declare.o echo.o enable.o eval.o exec.o exit.o \
+  	fc.o fg_bg.o hash.o help.o history.o jobs.o kill.o \
+  	let.o read.o return.o set.o setattr.o shift.o source.o \
+  	suspend.o test.o times.o trap.o type.o ulimit.o umask.o \
+! 	wait.o getopts.o getopt.o
+  
+  THINGS_TO_TAR = $(DEFS) $(STATIC_SOURCE) Makefile ChangeLog
+***************
+*** 54,57 ****
+--- 54,61 ----
+  libbuiltins.a: $(MKBUILTINS) $(OFILES)
+  	$(RM) $@
++ 	for i in $(OFILES); do \
++ 	  ld -r -x $$i; \
++  	  mv a.out $$i; \
++         done
+  	$(AR) clq $@ $(OFILES)
+  	-if [ -f "$(RANLIB)" ]; then $(RANLIB) $@; fi
+diff -rc2N bash-1.10/builtins/psize.c bash-linux/builtins/psize.c
+*** bash-1.10/builtins/psize.c
+--- bash-linux/builtins/psize.c
+***************
+*** 40,44 ****
+  }
+  
+! #if !defined (NeXT)
+  char *
+  memset (s, c, n)
+--- 40,44 ----
+  }
+  
+! #if !defined (NeXT) && !defined (USG)
+  char *
+  memset (s, c, n)
+diff -rc2N bash-1.10/cpp-Makefile bash-linux/cpp-Makefile
+*** bash-1.10/cpp-Makefile
+--- bash-linux/cpp-Makefile
+***************
+*** 93,97 ****
+  CC = gcc -traditional -posix -I/usr/include
+  #    else
+! CC = gcc -traditional -I/usr/include
+  #    endif /* isc386 */
+  #  else /* HAVE_FIXED_INCLUDES */
+--- 93,97 ----
+  CC = gcc -traditional -posix -I/usr/include
+  #    else
+! CC = gcc -I/usr/include
+  #    endif /* isc386 */
+  #  else /* HAVE_FIXED_INCLUDES */
+***************
+*** 194,199 ****
+         $(SIGHANDLER) $(SYSDEP) $(WAITH) $(GETWD) $(DUP2) $(STRERROR) \
+         -D$(MACHINE) -D$(OS)
+! DEBUG_FLAGS = $(PROFILE_FLAGS) -g
+! LDFLAGS	= $(SYSDEP_LD) $(DEBUG_FLAGS)
+  CFLAGS	= $(DEBUG_FLAGS) $(SYSTEM_FLAGS) -DSHELL $(ALLOCA_CFLAGS)
+  CPPFLAGS= -I$(LIBSRC)
+--- 194,199 ----
+         $(SIGHANDLER) $(SYSDEP) $(WAITH) $(GETWD) $(DUP2) $(STRERROR) \
+         -D$(MACHINE) -D$(OS)
+! DEBUG_FLAGS = $(PROFILE_FLAGS) -O
+! LDFLAGS	= $(SYSDEP_LD) $(DEBUG_FLAGS) -s
+  CFLAGS	= $(DEBUG_FLAGS) $(SYSTEM_FLAGS) -DSHELL $(ALLOCA_CFLAGS)
+  CPPFLAGS= -I$(LIBSRC)
+***************
+*** 243,247 ****
+  
+  /**/# The default primary and secondary prompts.
+! PPROMPT = '"${PROGRAM}\\$$ "'
+  SPROMPT = '"> "'
+  
+--- 243,247 ----
+  
+  /**/# The default primary and secondary prompts.
+! PPROMPT = '"\\$$ "'
+  SPROMPT = '"> "'
+  
+***************
+*** 424,428 ****
+--- 424,433 ----
+  TERMCAP_LIB = -lcurses
+  #else
++ #  if defined (__linux__)
++ /**/# The Linux libc has tgetent () and friends.
++ TERMCAP_LIB =
++ #  else
+  TERMCAP_LIB = -ltermcap
++ #  endif /* __linux__ */
+  #endif /* USE_TERMCAP_EMULATION */
+  
+***************
+*** 746,750 ****
+  
+  newversion.aux:	newversion.c
+! 		$(CC) $(DEBUG_FLAGS) -o newversion.aux newversion.c -lm
+  
+  newversion:	newversion.aux
+--- 751,755 ----
+  
+  newversion.aux:	newversion.c
+! 	$(CC) $(DEBUG_FLAGS) -o newversion.aux newversion.c
+  
+  newversion:	newversion.aux
+***************
+*** 779,785 ****
+  architecture: $(MACHINE)-$(OS)/$(PROGRAM)
+  
+- $(MACHINE)-$(OS):
+- 	-mkdir $(MACHINE)-$(OS)
+- 
+  $(MACHINE)-$(OS)/$(PROGRAM): $(MACHINE)-$(OS) $(PROGRAM)
+  	mv $(PROGRAM) $(MACHINE)-$(OS)
+--- 784,787 ----
+diff -rc2N bash-1.10/execute_cmd.c bash-linux/execute_cmd.c
+*** bash-1.10/execute_cmd.c
+--- bash-linux/execute_cmd.c
+***************
+*** 63,67 ****
+  #endif /* JOB_CONTROL */
+  
+- extern int getdtablesize ();
+  extern int close ();
+  extern char *strerror ();
+--- 63,66 ----
+diff -rc2N bash-1.10/lib/readline/Makefile bash-linux/lib/readline/Makefile
+*** bash-1.10/lib/readline/Makefile
+--- bash-linux/lib/readline/Makefile
+***************
+*** 79,82 ****
+--- 79,86 ----
+  libreadline.a:	$(OBJECTS)
+  	$(RM) -f $@
++ 	for i in $(OBJECTS); do \
++ 	  ld -r -x $$i; \
++  	  mv a.out $$i; \
++         done
+  	$(AR) clq $@ $(OBJECTS)
+  	-if [ -f "$(RANLIB)" ]; then $(RANLIB) libreadline.a; fi
+diff -rc2N bash-1.10/lib/readline/readline.c bash-linux/lib/readline/readline.c
+*** bash-1.10/lib/readline/readline.c
+--- bash-linux/lib/readline/readline.c
+***************
+*** 100,104 ****
+     in a different place. */
+  #include <pwd.h>
+! #if defined (USG) && !defined (isc386) && !defined (sgi)
+  struct passwd *getpwuid (), *getpwent ();
+  #endif
+--- 100,104 ----
+     in a different place. */
+  #include <pwd.h>
+! #if defined (USG) && !defined (isc386) && !defined (sgi) && !defined(linux)
+  struct passwd *getpwuid (), *getpwent ();
+  #endif
+***************
+*** 122,125 ****
+--- 122,126 ----
+  #endif  /* USG */
+  
++ #if !defined(linux)
+  #if defined (USG) && defined (TIOCGWINSZ)
+  #  include <sys/stream.h>
+***************
+*** 128,131 ****
+--- 129,133 ----
+  #  endif /* USGr4 */
+  #endif /* USG && TIOCGWINSZ */
++ #endif /* linux */
+  
+  /* Some standard library routines. */
+diff -rc2N bash-1.10/machines.h bash-linux/machines.h
+*** bash-1.10/machines.h
+--- bash-linux/machines.h
+***************
+*** 492,495 ****
+--- 492,512 ----
+  #  endif /* SCO Unix on 386 boxes. */
+  
++ #if defined (__linux__)
++ #define done386
++ #define M_MACHINE "i386"
++ #define M_OS Linux
++ #define SYSDEP_CFLAGS -DUSG -DUSGr3
++ #define REQUIRED_LIBRARIES
++ #define HAVE_ALLOCA
++ #undef USE_GNU_MALLOC
++ #undef HAVE_SETLINEBUF
++ #undef HAVE_GETWD
++ #undef HAVE_VFPRINTF
++ #define HAVE_GETGROUPS
++ #define HAVE_STRERROR
++ #define VOID_SIGHANDLER
++ #undef HAVE_VPRINTF
++ #endif  /* Linux */
++ 
+  /* Assume a generic 386 running Sys V Release 3. */
+  #  if !defined (done386)
+diff -rc2N bash-1.10/Makefile bash-linux/Makefile
+*** bash-1.10/Makefile
+--- bash-linux/Makefile
+***************
+*** 11,15 ****
+  # If you haven't read README, now might be a good time.
+  
+! DESTDIR = /usr/gnu/bin
+  MAKE    = make
+  RM      = rm -f
+--- 11,15 ----
+  # If you haven't read README, now might be a good time.
+  
+! DESTDIR = /bin
+  MAKE    = make
+  RM      = rm -f
+***************
+*** 18,24 ****
+  # AWK     = gawk
+  
+! CPPNAME = /lib/cpp
+! CPP     = $(CPPNAME) `$(CPPMAGIC) $(GETCPPSYMS) $(CPPNAME)` -P
+! # CPP     = $(CC) -E
+  
+  CPP_MAKEFILE = cpp-Makefile
+--- 18,24 ----
+  # AWK     = gawk
+  
+! #CPPNAME = /lib/cpp
+! #CPP     = $(CPPNAME) `$(CPPMAGIC) $(GETCPPSYMS) $(CPPNAME)` -P
+! CPP     = $(CC) -E
+  
+  CPP_MAKEFILE = cpp-Makefile
+***************
+*** 49,55 ****
+  bash-Makefile: $(CPP_MAKEFILE) Makefile machines.h sysdefs.h config.h
+  	@-if [ -f aix-Makefile ]; then \
+- 	    echo "cp aix-Makefile tmp-Makefile.c"; \
+  	    cp aix-Makefile tmp-Makefile.c; else \
+- 	    echo "cp $(CPP_MAKEFILE) tmp-Makefile.c"; \
+  	    cp $(CPP_MAKEFILE) tmp-Makefile.c; \
+  	  fi
+--- 49,53 ----
+diff -rc2N bash-1.10/shell.c bash-linux/shell.c
+*** bash-1.10/shell.c
+--- bash-linux/shell.c
+***************
+*** 53,57 ****
+  #endif /* JOB_CONTROL */
+  
+! #if defined (USG) && !defined (isc386) && !defined (sgi)
+  struct passwd *getpwuid ();
+  #endif
+--- 53,57 ----
+  #endif /* JOB_CONTROL */
+  
+! #if defined (USG) && !defined (isc386) && !defined (sgi) && !defined(linux)
+  struct passwd *getpwuid ();
+  #endif
+diff -rc2N bash-1.10/test.c bash-linux/test.c
+*** bash-1.10/test.c
+--- bash-linux/test.c
+***************
+*** 80,85 ****
+--- 80,87 ----
+  #endif /* !_POSIX_VERSION */
+  
++ #if !defined (linux)
+  extern gid_t getgid (), getegid ();
+  extern uid_t geteuid ();
++ #endif
+  
+  #if !defined (R_OK)
+diff -rc2N bash-1.10/variables.c bash-linux/variables.c
+*** bash-1.10/variables.c
+--- bash-linux/variables.c
+***************
+*** 28,32 ****
+  #include "flags.h"
+  
+! #if defined (USG) && !defined (isc386) && !defined (sgi)
+  struct passwd *getpwuid (), *getpwent ();
+  #endif
+--- 28,32 ----
+  #include "flags.h"
+  
+! #if defined (USG) && !defined (isc386) && !defined (sgi) && !defined (linux)
+  struct passwd *getpwuid (), *getpwent ();
+  #endif
