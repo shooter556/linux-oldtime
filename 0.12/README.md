@@ -20,6 +20,7 @@
 | `kinst.sh.in` | 源码盘里的 guest 脚本模板 |
 | `mkgcc20.sh` | 主机端：生成自举 gcc 2.0 用的 `gcctools.flp`、`gccsrc1.flp`、`gccsrc2.flp` |
 | `gccsw` | 在 gcc 1.40 和 gcc 2.0 之间切换，由 `gcctools.flp` 装到 `/usr/local/bin` |
+| [`rebuild-tools/`](rebuild-tools/) | 装好之后，在 0.12 上用 gcc 1.40 从源码重编 libc、root 盘和安装用的工具，逐个追查源码出处 |
 
 主机需要：bash、python3、gzip、tar、`compress`（ncompress 包）；`mkgcc20.sh` 另外要 bzip2 和 gcc（在主机上跑 enquire）。
 
@@ -202,6 +203,7 @@ Tested on 86Box (i386SX, 387, 8 MB RAM, IDE disk 128 cyl / 16 heads / 63 sectors
 | `kinst.sh.in` | guest script template stored on the source floppy |
 | `mkgcc20.sh` | host: builds `gcctools.flp`, `gccsrc1.flp`, `gccsrc2.flp` for bootstrapping gcc 2.0 |
 | `gccsw` | switches between gcc 1.40 and gcc 2.0; `gcctools.flp` installs it into `/usr/local/bin` |
+| [`rebuild-tools/`](rebuild-tools/) | after the install: rebuild libc, the root diskette tools and the install tools from source with gcc 1.40 on 0.12, tracing where each source comes from |
 
 Host requirements: bash, python3, gzip, tar, `compress` (ncompress); `mkgcc20.sh` also needs bzip2 and gcc (to run enquire on the host).
 
