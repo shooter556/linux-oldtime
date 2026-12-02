@@ -12,7 +12,7 @@
 2. 在 0.96c.pl1 上装 MCC Interim 0.97 发行版（1992-08）里的 gcc 2.2.2d，替换掉 gcc 2.0。
 3. 用 gcc 2.2.2d 再编一次内核；之后从源码自举 gcc-2.2.2 和 libc 2.2.2，再做 boot/root 盘和 LILO。
 
-**状态：**只在主机上用 [l01run](../tools/) 验证过：`mkk096c.sh` 做出软盘；在 0.12 硬盘目录（gcc 2.0）上跑 `unpack`、`build` 编出 Image（248324 字节；最后 `tools/build` 用的 `/dev/hda2` 是占位文件），`image` 替换 `/Image`；MCC 的 tar 包能用 root 盘上的旧 tar 原样解开；`gcc` 只跑过 dry-run。还没在 86Box 里试过。
+**状态：**`mkk096c.sh` 做出软盘；在 0.12 硬盘目录（gcc 2.0）上跑 `unpack`、`build` 编出 Image（248324 字节；最后 `tools/build` 用的 `/dev/hda2` 是占位文件），`image` 替换 `/Image`；MCC 的 tar 包能用 root 盘上的旧 tar 原样解开；`gcc` 只跑过 dry-run。还没在 86Box 里试过。
 
 ### 文件
 
@@ -78,7 +78,7 @@ The target is 0.96c.pl1 (1992-07-11): LILO 4's README says "You have to run the 
 2. On 0.96c.pl1, install gcc 2.2.2d from the MCC Interim 0.97 distribution (1992-08), replacing gcc 2.0.
 3. Rebuild the kernel with gcc 2.2.2d; later bootstrap gcc-2.2.2 and libc 2.2.2 from source, then boot/root diskettes and LILO.
 
-**Status:** verified on the host with [l01run](../tools/) only: `mkk096c.sh` builds the floppy; on the 0.12 hard disk tree (gcc 2.0) `unpack` and `build` produce an Image (248324 bytes; the final `tools/build` stats a placeholder `/dev/hda2`) and `image` replaces `/Image`; the root diskette's old tar unpacks MCC's archives unchanged; `gcc` only ran as a dry run. Not yet tried in 86Box.
+**Status:** `mkk096c.sh` builds the floppy; on the 0.12 hard disk tree (gcc 2.0) `unpack` and `build` produce an Image (248324 bytes; the final `tools/build` stats a placeholder `/dev/hda2`) and `image` replaces `/Image`; the root diskette's old tar unpacks MCC's archives unchanged; `gcc` only ran as a dry run. Not yet tried in 86Box.
 
 ### Files
 
