@@ -264,7 +264,7 @@ sh /usr/src/rt/rt.sh bootdisk --apply
 和当年不同的有两点：
 
 1. **当时用的版本更随手**：原版 root 盘的 ls、cp 是 fileutils 2.x，说明用的是手边现成的版本，不一定是最新发布的。这里用 3.1，是因为 2.x 已经找不到了。
-2. **当时 Linus 自己不做安装盘**：0.12 的内存盘代码 `kernel/blk_drv/ramdisk.c` 署名是 Theodore Ts'o（1991-12-02）。Linus 只发 boot 盘和一张很简单的 root 盘，带安装工具的套件要到 1992 年初 MCC Interim 这类发行版才出现。所以 [../](../) 最初的安装流程只能从 install.flp 上临时释放 fdisk、mkfs、tar 等工具。有了这里的 boot 盘，这些工具启动后就在内存根盘里，不用再释放。
+2. **当时 Linus 自己不做安装盘**：0.12 内核已经支持内存盘，但 Linus 只发 boot 盘和一张很简单的 root 盘。带安装工具的套件来自别人做的发行版，比如 MCC Interim；它基于 0.12 的那一版现在找不到了，也许还藏在哪张光盘里。所以 [../](../) 最初的安装流程只能从 install.flp 上临时释放 fdisk、mkfs、tar 等工具。有了这里的 boot 盘，这些工具启动后就在内存根盘里，不用再释放。
 
 ### 下一步
 
@@ -539,7 +539,7 @@ Anyone making a boot floppy that installs to a hard disk in early 1992, at the t
 Two things differ from back then:
 
 1. **The versions used then were whatever was at hand**: the stock root's ls and cp are fileutils 2.x, not necessarily the latest release. 3.1 is used here because 2.x is lost.
-2. **Linus did not make install floppies**: the 0.12 RAM disk code, `kernel/blk_drv/ramdisk.c`, is signed by Theodore Ts'o (1991-12-02). Linus shipped a boot floppy and a very small root floppy; packages with install tools came with distributions such as MCC Interim in early 1992. That is why the original install flow in [../](../) had to unpack fdisk, mkfs, tar and so on from install.flp. With the boot floppy made here, those tools are already in the RAM root after boot.
+2. **Linus did not make install floppies**: the 0.12 kernel already supports a RAM disk, but Linus shipped only a boot floppy and a very small root floppy. Install tools came with distributions made by others, such as MCC Interim; its 0.12-based release cannot be found today, though it may still be on some CD. That is why the original install flow in [../](../) had to unpack fdisk, mkfs, tar and so on from install.flp. With the boot floppy made here, those tools are already in the RAM root after boot.
 
 ### Next
 
