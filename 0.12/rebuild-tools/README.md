@@ -252,6 +252,20 @@ sh /usr/src/rt/rt.sh bootdisk --apply
 - **`ROOT_DEV=FLOPPY`** 让 tools/build 往 Image 里写 0，bootsect 再按软盘每道的扇区数自己选根设备（1.44M 盘是 0x21c）。
 - **qemu 的软盘控制器跟 0.12 配合不了**：原版 boot + root 盘也会卡在读软盘上，所以验证都在 86Box 上做。
 
+### 结论
+
+如果在 1992 年初、0.12 的时候自己做一张能装硬盘的 boot 盘，大概也是这里这个流程：从 FTP 站和 Usenet 收集源码，在 0.12 上用 gcc 1.40 编出来，缺的小程序自己写。Linus 当时多半也是这样：
+
+- **随 0.12 发布源码的只有 Linux 专用的部分**：tsx-11 1992-01-17 的目录里只有 system-0.12、mount、umount、stty、df、libc。GNU 工具都是用 FSF 发布的源码原样编的，没有单独的补丁。
+- **小程序是自己写的**：update 从 0.01 到 0.12 一直是同一个二进制，从来没发过源码；root 盘上连 sync 都没有。
+- **0.12 已经能编译自己**：这里所有程序都是在 0.12 上用 gcc 1.40 编出来的，不需要 Minix。
+- **要改的地方大多是为了适配 libc，算不上移植**：size_t 冲突、缺 `getdtablesize()`、GNU getopt、fread 不设 EOF、gnulib 没有 `__cmpsf2`。
+
+和当年不同的有两点：
+
+1. **当时用的版本更随手**：原版 root 盘的 ls、cp 是 fileutils 2.x，说明用的是手边现成的版本，不一定是最新发布的。这里用 3.1，是因为 2.x 已经找不到了。
+2. **当时 Linus 自己不做安装盘**：0.12 的内存盘代码 `kernel/blk_drv/ramdisk.c` 署名是 Theodore Ts'o（1991-12-02）。Linus 只发 boot 盘和一张很简单的 root 盘，带安装工具的套件要到 1992 年初 MCC Interim 这类发行版才出现。所以 [../](../) 最初的安装流程只能从 install.flp 上临时释放 fdisk、mkfs、tar 等工具。有了这里的 boot 盘，这些工具启动后就在内存根盘里，不用再释放。
+
 ### 下一步
 
 - 安装流程：安装脚本，以及装到硬盘上的系统软件包软盘。
@@ -512,6 +526,20 @@ The RAM root holds only what an installation needs. It is an installer, not a li
 - **strip says "cannot read string table size"** for bash and fdisk: they were linked with `-s` and have no symbols. strip still exits 0, so nothing is wrong.
 - **`ROOT_DEV=FLOPPY`** makes tools/build write 0 into the Image, and bootsect then picks the floppy root from the sectors per track (0x21c for 1.44M).
 - **qemu's floppy controller does not work with 0.12**: even the stock boot and root floppies hang reading the floppy, so all checks were done in 86Box.
+
+### Conclusion
+
+Anyone making a boot floppy that installs to a hard disk in early 1992, at the time of 0.12, would most likely have done what is done here: gather sources from FTP sites and Usenet, build them on 0.12 with gcc 1.40, and write the small missing programs. Linus was most likely in the same position:
+
+- **Only the Linux-specific sources were published with 0.12**: the tsx-11 listing of 1992-01-17 has only system-0.12, mount, umount, stty, df and libc. The GNU tools were stock FSF sources built as they were, with no separate patches.
+- **Small programs were written by hand**: update is the same binary from 0.01 through 0.12 and its source was never published; the root has no sync at all.
+- **0.12 could already build itself**: every program here was built on 0.12 with gcc 1.40, with no Minix involved.
+- **Most changes are libc fit, not porting**: the size_t clash, the missing `getdtablesize()`, GNU getopt, fread not setting EOF, and gnulib lacking `__cmpsf2`.
+
+Two things differ from back then:
+
+1. **The versions used then were whatever was at hand**: the stock root's ls and cp are fileutils 2.x, not necessarily the latest release. 3.1 is used here because 2.x is lost.
+2. **Linus did not make install floppies**: the 0.12 RAM disk code, `kernel/blk_drv/ramdisk.c`, is signed by Theodore Ts'o (1991-12-02). Linus shipped a boot floppy and a very small root floppy; packages with install tools came with distributions such as MCC Interim in early 1992. That is why the original install flow in [../](../) had to unpack fdisk, mkfs, tar and so on from install.flp. With the boot floppy made here, those tools are already in the RAM root after boot.
 
 ### Next
 
