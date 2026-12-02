@@ -8,17 +8,17 @@
 
 目标：做一张 boot 盘，启动后展开一个内存根盘，盘上放安装要用的全部工具。**盘上每个程序都要找得到源码，并且能在装好的 0.12 系统里用 gcc 1.40 编出来。** 这个目录记录逐个追查源码、在 0.12 上重新编译的过程。
 
-整个过程分阶段进行，每个阶段一张 minix 格式的软盘：
+整个过程分 3 个阶段，每个阶段一张 minix 格式的软盘，最后再用一张空盘做 boot 盘：
 1. 先在主机上用 [l01run](../../tools/) 预跑一遍；
 2. 再到 86Box 里的 0.12 硬盘系统（[../](../) 装好的那套）上编译和验证。
 
-编出来的程序都放在 `/usr/src/rt` 下，不替换系统原有的命令。
+编出来的程序都放在 `/usr/src/rt` 下，不替换系统原有的命令（第 1 阶段的 `env` 步骤除外，见下）。
 
 ### 文件
 
 | 文件 | 说明 |
 |---|---|
-| `mkrt.sh` | 主机端：`-p N` 生成第 N 阶段的软盘 `rtN.flp` |
+| `mkrt.sh` | 主机端：`-p N`（1–3）生成第 N 阶段的软盘 `rtN.flp` |
 | `rt.sh` | 软盘上的 guest 脚本（bash 1.12），每张盘用的是同一份 |
 | `update.c` | 照 0.12 原版 `/bin/update` 反汇编还原的源码 |
 | `getopt.c` | 4.3BSD-Reno 的 getopt（4.12，1990-06-01），uniq 用 |
@@ -51,6 +51,7 @@
 | elvis（vi） | 1.4（Steve Kirkendall，1990-12） | Net Gems 1991 光盘 `gnu/elvis-1.4.tar.Z`，用它 `Makefile.mix` 里的 System-V 设置 |
 | file | Ian Darwin 1.x（file.c 1.14，1988） | Net Gems 1991 光盘 `usenet/comp.sources.unix/volume13/v13i027`–`v13i028` |
 | gawk | 2.11 | Net Gems 1991 光盘 `usenet/comp.sources.unix/volume22/v22i087`–`v22i102`，打上 oldlinux `Linux-0.11/ports/gawk-diffs`（1991-12-11）整理成的 `gawk-2.11-linux.diff` |
+| 内核 | 0.12 | 历史仓库 tag `0.12`，只改 Makefile 和键盘布局（见下） |
 
 构建期间用到、这一轮还没有从源码重编的：`tr`（`Linux-0.12/binaries/usr.bin/tr.Z`）、bison 1.14（`compilers/bison.tar.Z`），以及自己写的 `/bin/echo`（0.12 的 echo 只是 bash 内建命令，make 直接执行命令时找不到）。
 
@@ -59,16 +60,16 @@ Net Gems 1991 的完整光盘可以在 [discmaster](http://discmaster.textfiles.
 ### 生成软盘
 
 ```
-./mkrt.sh -p 1 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt1.flp
-./mkrt.sh -p 2 -s /path/to/oldlinux-files -k /path/to/history -w /path/to/walnut-creek-mar92 -o rt2.flp
+./mkrt.sh -p 1 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -w /path/to/walnut-creek-mar92 -o rt1.flp
+./mkrt.sh -p 2 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt2.flp
 ./mkrt.sh -p 3 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt3.flp
-./mkrt.sh -p 4 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt4.flp
-./mkrt.sh -p 5 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt5.flp
 ```
 
 `-w` 指向光盘目录树，只要底下有 `MSDOS/COMPRESS/COMP430S.ZIP` 就行。单个文件可以直接从 archive.org 下载，不用下整张 ISO：`https://archive.org/download/CDROM_March92/CDROM_March92.cdr/MSDOS%2FCOMPRESS%2FCOMP430S.ZIP`。
 
-### 第 1 阶段：libc、fileutils、textutils、tar
+三张盘分别用了约 1238K、939K、1095K（每张可用 1421K）。
+
+### 第 1 阶段：基础库和系统工具
 
 B 驱动器放 `rt1.flp`：
 
@@ -80,6 +81,9 @@ sh /mnt/rt.sh libc --apply
 sh /mnt/rt.sh fileutils --apply
 sh /mnt/rt.sh textutils --apply
 sh /mnt/rt.sh tar --apply
+sh /mnt/rt.sh compress --apply
+sh /mnt/rt.sh fdisk --apply
+sh /mnt/rt.sh system --apply    # mkfs mknod mkswap fsck mount umount sync
 umount /dev/fd1
 ```
 
@@ -92,21 +96,9 @@ umount /dev/fd1
   2. 再换上修过的 `fread.c` 重编。
   3. 装成 `/usr/local/lib/libc.a`，原来的 libc 备份成 `libc.a.gccbin`。
 
-### 第 2 阶段：安装用的系统工具
+### 第 2 阶段：常用工具、elvis、file
 
-装完第 1 阶段后，B 驱动器换成 `rt2.flp`：
-
-```
-mount /dev/fd1 /mnt
-sh /mnt/rt.sh compress --apply
-sh /mnt/rt.sh fdisk --apply
-sh /mnt/rt.sh system --apply
-umount /dev/fd1
-```
-
-### 第 3 阶段：内存根盘上的常用工具
-
-装完第 1 阶段后，B 驱动器换成 `rt3.flp`：
+B 驱动器换成 `rt2.flp`：
 
 ```
 mount /dev/fd1 /mnt
@@ -115,29 +107,44 @@ sh /mnt/rt.sh grep --apply
 sh /mnt/rt.sh sed --apply
 sh /mnt/rt.sh misc --apply      # stty、uniq、update
 sh /mnt/rt.sh gawk --apply
-umount /dev/fd1
-```
-
-### 第 4 阶段：bash 1.10
-
-装完第 1、3 阶段后（编译时要用第 3 阶段的 `sleep`），B 驱动器换成 `rt4.flp`：
-
-```
-mount /dev/fd1 /mnt
-sh /mnt/rt.sh bash --apply
-umount /dev/fd1
-```
-
-### 第 5 阶段：elvis、file
-
-装完第 1、3 阶段后（elvis 编译时要用第 3 阶段的 `date`），B 驱动器换成 `rt5.flp`：
-
-```
-mount /dev/fd1 /mnt
-sh /mnt/rt.sh elvis --apply
+sh /mnt/rt.sh elvis --apply     # 编译时要用本阶段的 date
 sh /mnt/rt.sh file --apply
 umount /dev/fd1
 ```
+
+### 第 3 阶段：bash 1.10 和 boot 盘
+
+B 驱动器换成 `rt3.flp`：
+
+```
+mount /dev/fd1 /mnt
+sh /mnt/rt.sh bash --apply      # 编译时要用第 2 阶段的 sleep
+sh /mnt/rt.sh kernel --apply
+umount /dev/fd1
+```
+
+B 驱动器换成一张空盘，再运行（这一步用的是 `kernel` 拷到硬盘上的 rt.sh）：
+
+```
+sh /usr/src/rt/rt.sh bootdisk --apply
+```
+
+- `kernel`：解开原版 0.12 内核源码，Makefile 改成 `RAMDISK = -DRAMDISK=1184`、`ROOT_DEV=FLOPPY`、`SWAP_DEV=NONE`，键盘从芬兰布局改成 `KBD_US`，然后 `make Image`。
+- `bootdisk`：
+  1. 把下面的程序拷进 `/usr/src/rt/rd` 并 strip；
+  2. 在 B 盘上 `mkfs /dev/fd1 1184`，拷进程序，建好 `/dev` 下的设备文件；
+  3. 把这 1184 块存成 `/usr/src/rt/rd.img`；
+  4. 在同一张盘的第 0 块写 `Image`，第 256 块起写 `rd.img`。
+- 做好的盘放进 A 驱动器就能启动：内核把第 256 块起的内存盘读进内存，当作根文件系统。
+
+内存根盘的内容（这张盘只用来往硬盘装系统，不是 live 系统，所以只放安装用得到的东西）：
+
+| 目录 | 内容 |
+|---|---|
+| `/bin` | sh（bash 1.10）、fdisk、mkfs、mkswap、fsck、mknod、mount、umount、sync、tar、compress、grep、vi（elvis）、ls、cp、mv、rm、mkdir、ln、chmod、dd、cat |
+| `/etc` | update、rc（原版 0.12 root 盘的那份）、termcap、mtab |
+| `/dev` | hd0–hd8、tty、tty0–tty3、fd0、fd1、floppy0、floppy1 |
+| 其他 | 空目录 mnt、tmp、usr |
 
 ### 验证结果（86Box）
 
@@ -150,9 +157,10 @@ umount /dev/fd1
   - 跟系统原有的 compress 也能互相解压。
 - **mkfs、fsck、mount、umount、mknod、mkswap、sync**：在一张空软盘上 mkfs → fsck → mount → 拷文件 → umount → fsck，全部正常。
 - **fdisk**：能正确显示分区表。
-- **第 3 阶段**：basename、sleep、grep -n、egrep -c、sed -n、stty、uniq -c（相邻重复行计数）、uniq 的非法选项提示、gawk 的字段、求和都正常。
+- **常用工具**：basename、sleep、grep -n、egrep -c、sed -n、stty、uniq -c（相邻重复行计数）、uniq 的非法选项提示、gawk 的字段、求和都正常。
 - **bash 1.10**：`$BASH_VERSION` 是 1.10.1，for 循环加管道、函数、`$[ ]`、case 都正常，大小 250880 字节。
 - **elvis 1.4、file**：elvis 能正常编辑和存盘；file 能认出 a.out 可执行文件、C 源码、目录、块设备和文本。
+- **boot 盘**：内核 `Image` 145920 字节。启动时显示 "Ram disk: 1212416 bytes"，读完 1184k 内存盘后挂成根，"30/1184 free blocks"，出现 " Ok." 和 `#` 提示符；`/bin`、`/dev` 的内容正确。
 
 ### 发现和坑
 
@@ -194,7 +202,7 @@ umount /dev/fd1
   - cpp-Makefile 里 Linux 的 `TERMCAP_LIB` 留空，lib-0.12 自带 tgetent 等函数；
   - `newversion.c` 要比较浮点数，gnulib 里没有 `__cmpsf2`，所以先用 `gcc -m80387` 编好 `newversion.aux`；
   - 0.12 没有 awk，Makefile 里的 `SQUASH_BLANKS` 改用它注释里给的 `cat -s`；
-  - `builtins/psize.sh` 用 `sleep` 量管道大小，0.12 没有 sleep，借用第 3 阶段编出的那个。
+  - `builtins/psize.sh` 用 `sleep` 量管道大小，0.12 没有 sleep，借用第 2 阶段编出的那个。
 - **elvis 1.4 就是 0.12 的 vi**：0.12 root 盘的 `/bin/vi` 与 `Linux-0.12/binaries/usr.bin/vi.Z` 是同一个文件，字符串是 `ELVIS 1.4`，编译日期 1992-01-15。重编出来的跟它三个段的大小完全一样，不同的只有编译日期和 libc 的错误信息表。linux-activists 1992-01-16 的 "VI for Linux" 讨论里说，elvis 不用补丁就能编过。
 - **0.12 的 file 就是 comp.sources.unix v13 发布的那一版**：oldlinux `Linux-0.12/sources/usr.bin/file.tar.Z` 名字放在 sources 下，其实只有二进制和 magic，没有源码。二进制里的版本串（file.c 1.14、apprentice.c 1.8、fsmagic.c 1.8、softmagic.c 1.7）与 v13i027–028 一致。重编出来的 a.out 头和代码都跟原版相同，只有数据地址错开 4 个字节，来自 libc。改动有三处：
   - `fsmagic.c` 一个被跳过的 `#ifndef` 块里有 `` `major' ``，gcc 1.40 的 cpp 会因为单引号报错；
@@ -202,10 +210,18 @@ umount /dev/fd1
   - 原帖 `magdir/xenix` 第一行丢了换行，补上。
 - **0.12 原包的 magic 多了几条**：两条 bash 脚本、一条 bison 生成的 C 源码、`#/etc/magic` 文件头，应该是当年做 Linux 移植的人加的。这里的 magic 只由源码 `magdir/` 拼成。
 - **bash 1.10 和 1.12 的算术展开里都不认 `$变量`**：`$((i*2))` 可以，`$(($i*2))`、`$(( $1 * 2 ))` 会报语法错误。0.12 原版的 sh 也一样。
+- **0.12 内存盘的大小**：内存盘大小由 Makefile 的 `RAMDISK`（单位 KB）决定。启动时 `rd_load()` 从根设备的第 256 块读 minix 镜像，要求根设备是软盘（主设备号 2），读完后把根设备改成 0x0101。1.44M 盘去掉前 256 块，最多放 1184 块。
+  - 扣掉 minix 的超级块、位图和 inode 表，再扣掉每个超过 7K 的文件的间接块，最初的程序清单超出了约 35 块。
+  - 安装盘不需要 egrep、gawk、sed，去掉以后剩约 30 块空余。
+- **grep 1.5 没有 `-q`**，也没有 `-E`（egrep 是同一份 grep.c 加 `-DEGREP` 单独编出来的）。rt.sh 里的检查改用 `grep -c`。
+- **strip 提示 "cannot read string table size"**：bash 和 fdisk 链接时已经带了 `-s`，没有符号表。strip 只是提示一下，退出码仍是 0，不影响结果。
+- **`ROOT_DEV=FLOPPY`** 让 tools/build 往 Image 里写 0，bootsect 再按软盘每道的扇区数自己选根设备（1.44M 盘是 0x21c）。
+- **qemu 的软盘控制器跟 0.12 配合不了**：原版 boot + root 盘也会卡在读软盘上。主机预检改用 Bochs，最终验证在 86Box 上做。
 
 ### 下一步
 
-- **最后**：带 RAMDISK 的内核 boot 盘，加上用以上程序做成的内存根盘。
+- 安装流程：安装脚本，以及装到硬盘上的系统软件包软盘。
+- 硬盘系统上的 magic 补上 0.12 原包多出的那几条（bash、bison、`#/etc/magic`）。
 
 ---
 
@@ -213,17 +229,17 @@ umount /dev/fd1
 
 Goal: a boot floppy that expands a RAM root holding every tool the installation needs. **Every program on it must have locatable source and build with gcc 1.40 on the installed 0.12 system.** This directory records tracking down each source and rebuilding it on 0.12.
 
-The work is split into phases, one minix floppy each:
+The work is split into 3 phases, one minix floppy each, plus a blank floppy that becomes the boot floppy:
 1. Each phase is first pre-checked on the host with [l01run](../../tools/).
 2. It is then built and verified in 86Box on the 0.12 hard disk system installed by [../](../).
 
-The results stay under `/usr/src/rt` and do not replace the installed commands.
+The results stay under `/usr/src/rt` and do not replace the installed commands (except for the phase 1 `env` step, below).
 
 ### Files
 
 | File | Purpose |
 |---|---|
-| `mkrt.sh` | host: `-p N` builds the phase N floppy `rtN.flp` |
+| `mkrt.sh` | host: `-p N` (1–3) builds the phase N floppy `rtN.flp` |
 | `rt.sh` | guest script, the same on every floppy (bash 1.12) |
 | `update.c` | source reconstructed from a disassembly of the stock 0.12 `/bin/update` |
 | `getopt.c` | 4.3BSD-Reno getopt (4.12, 1990-06-01), for uniq |
@@ -259,6 +275,7 @@ Host needs:
 | elvis (vi) | 1.4 (Steve Kirkendall, 1990-12) | Net Gems 1991 CD `gnu/elvis-1.4.tar.Z`, with the System-V settings of its `Makefile.mix` |
 | file | Ian Darwin 1.x (file.c 1.14, 1988) | Net Gems 1991 CD `usenet/comp.sources.unix/volume13/v13i027`–`v13i028` |
 | gawk | 2.11 | Net Gems 1991 CD `usenet/comp.sources.unix/volume22/v22i087`–`v22i102`, plus `gawk-2.11-linux.diff` made from oldlinux `Linux-0.11/ports/gawk-diffs` (1991-12-11) |
+| kernel | 0.12 | history tag `0.12`, with only the Makefile and keyboard layout changed (below) |
 
 Some build helpers have not been rebuilt from source yet:
 - `tr` (`Linux-0.12/binaries/usr.bin/tr.Z`)
@@ -270,16 +287,16 @@ The full Net Gems 1991 CD is on [discmaster](http://discmaster.textfiles.com/) (
 ### Building the floppies
 
 ```
-./mkrt.sh -p 1 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt1.flp
-./mkrt.sh -p 2 -s /path/to/oldlinux-files -k /path/to/history -w /path/to/walnut-creek-mar92 -o rt2.flp
+./mkrt.sh -p 1 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -w /path/to/walnut-creek-mar92 -o rt1.flp
+./mkrt.sh -p 2 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt2.flp
 ./mkrt.sh -p 3 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt3.flp
-./mkrt.sh -p 4 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt4.flp
-./mkrt.sh -p 5 -s /path/to/oldlinux-files -k /path/to/history -g /path/to/netgems91 -o rt5.flp
 ```
 
 `-w` is any tree with `MSDOS/COMPRESS/COMP430S.ZIP` below it. A single file can be fetched from archive.org without the whole ISO: `https://archive.org/download/CDROM_March92/CDROM_March92.cdr/MSDOS%2FCOMPRESS%2FCOMP430S.ZIP`.
 
-### Phase 1: libc, fileutils, textutils, tar
+The three floppies use about 1238K, 939K and 1095K (1421K usable each).
+
+### Phase 1: base and system tools
 
 With `rt1.flp` in drive B:
 
@@ -291,6 +308,9 @@ sh /mnt/rt.sh libc --apply
 sh /mnt/rt.sh fileutils --apply
 sh /mnt/rt.sh textutils --apply
 sh /mnt/rt.sh tar --apply
+sh /mnt/rt.sh compress --apply
+sh /mnt/rt.sh fdisk --apply
+sh /mnt/rt.sh system --apply    # mkfs mknod mkswap fsck mount umount sync
 umount /dev/fd1
 ```
 
@@ -303,21 +323,9 @@ umount /dev/fd1
   2. rebuilds it with the fixed `fread.c`;
   3. installs it as `/usr/local/lib/libc.a`, with a backup in `libc.a.gccbin`.
 
-### Phase 2: system tools for the installation
+### Phase 2: everyday tools, elvis, file
 
-After phase 1, with `rt2.flp` in drive B:
-
-```
-mount /dev/fd1 /mnt
-sh /mnt/rt.sh compress --apply
-sh /mnt/rt.sh fdisk --apply
-sh /mnt/rt.sh system --apply
-umount /dev/fd1
-```
-
-### Phase 3: everyday tools for the RAM root
-
-After phase 1, with `rt3.flp` in drive B:
+With `rt2.flp` in drive B:
 
 ```
 mount /dev/fd1 /mnt
@@ -326,29 +334,44 @@ sh /mnt/rt.sh grep --apply
 sh /mnt/rt.sh sed --apply
 sh /mnt/rt.sh misc --apply      # stty, uniq, update
 sh /mnt/rt.sh gawk --apply
-umount /dev/fd1
-```
-
-### Phase 4: bash 1.10
-
-After phases 1 and 3 (the build uses the phase 3 `sleep`), with `rt4.flp` in drive B:
-
-```
-mount /dev/fd1 /mnt
-sh /mnt/rt.sh bash --apply
-umount /dev/fd1
-```
-
-### Phase 5: elvis, file
-
-After phases 1 and 3 (elvis uses the phase 3 `date`), with `rt5.flp` in drive B:
-
-```
-mount /dev/fd1 /mnt
-sh /mnt/rt.sh elvis --apply
+sh /mnt/rt.sh elvis --apply     # uses this phase's date
 sh /mnt/rt.sh file --apply
 umount /dev/fd1
 ```
+
+### Phase 3: bash 1.10 and the boot floppy
+
+With `rt3.flp` in drive B:
+
+```
+mount /dev/fd1 /mnt
+sh /mnt/rt.sh bash --apply      # uses the phase 2 sleep
+sh /mnt/rt.sh kernel --apply
+umount /dev/fd1
+```
+
+Then put a blank floppy in drive B and run the copy of rt.sh that `kernel` left on the hard disk:
+
+```
+sh /usr/src/rt/rt.sh bootdisk --apply
+```
+
+- `kernel` unpacks the stock 0.12 kernel source, sets `RAMDISK = -DRAMDISK=1184`, `ROOT_DEV=FLOPPY` and `SWAP_DEV=NONE` in the Makefile, switches the keyboard from Finnish to `KBD_US`, and runs `make Image`.
+- `bootdisk`:
+  1. copies the programs below to `/usr/src/rt/rd` and strips them;
+  2. runs `mkfs /dev/fd1 1184` on the floppy in B, copies the programs in and makes the device files in `/dev`;
+  3. saves those 1184 blocks as `/usr/src/rt/rd.img`;
+  4. writes `Image` at block 0 of the same floppy and `rd.img` from block 256.
+- The finished floppy boots from drive A: the kernel loads the RAM disk from block 256 and mounts it as the root.
+
+The RAM root holds only what an installation needs. It is an installer, not a live system:
+
+| Directory | Contents |
+|---|---|
+| `/bin` | sh (bash 1.10), fdisk, mkfs, mkswap, fsck, mknod, mount, umount, sync, tar, compress, grep, vi (elvis), ls, cp, mv, rm, mkdir, ln, chmod, dd, cat |
+| `/etc` | update, rc (the one from the stock 0.12 root), termcap, mtab |
+| `/dev` | hd0–hd8, tty, tty0–tty3, fd0, fd1, floppy0, floppy1 |
+| other | empty mnt, tmp, usr |
 
 ### Results (86Box)
 
@@ -361,9 +384,10 @@ umount /dev/fd1
   - it also reads and writes files compatible with the system's existing compress.
 - **mkfs, fsck, mount, umount, mknod, mkswap, sync**: mkfs → fsck → mount → copy → umount → fsck on a blank floppy all work.
 - **fdisk**: shows the partition table correctly.
-- **Phase 3**: basename, sleep, grep -n, egrep -c, sed -n, stty, uniq -c (adjacent duplicates), uniq's illegal-option message, and gawk fields and sums all work.
+- **Everyday tools**: basename, sleep, grep -n, egrep -c, sed -n, stty, uniq -c (adjacent duplicates), uniq's illegal-option message, and gawk fields and sums all work.
 - **bash 1.10**: `$BASH_VERSION` is 1.10.1; for loops with pipes, functions, `$[ ]` and case work. Size 250880 bytes.
 - **elvis 1.4, file**: elvis edits and saves; file recognizes a.out executables, C source, directories, block devices and text.
+- **Boot floppy**: the kernel `Image` is 145920 bytes. It prints "Ram disk: 1212416 bytes", loads the 1184k RAM disk and mounts it as the root with "30/1184 free blocks", then shows " Ok." and the `#` prompt. `/bin` and `/dev` are correct.
 
 ### Findings and pitfalls
 
@@ -405,7 +429,7 @@ umount /dev/fd1
   - Linux's `TERMCAP_LIB` in cpp-Makefile is empty, because lib-0.12 has tgetent and friends;
   - `newversion.c` compares floats and gnulib lacks `__cmpsf2`, so `newversion.aux` is built first with `gcc -m80387`;
   - 0.12 has no awk, so `SQUASH_BLANKS` is the `cat -s` the Makefile itself suggests;
-  - `builtins/psize.sh` measures the pipe size with `sleep`, which 0.12 lacks; the phase 3 one is used.
+  - `builtins/psize.sh` measures the pipe size with `sleep`, which 0.12 lacks; the phase 2 one is used.
 - **elvis 1.4 is 0.12's vi**: the 0.12 root's `/bin/vi` is the same file as `Linux-0.12/binaries/usr.bin/vi.Z`, with the string `ELVIS 1.4` and a compile date of 1992-01-15. The rebuild has the same three segment sizes; only the compile date and libc's error-message table differ. The "VI for Linux" thread on linux-activists (1992-01-16) says elvis built without patches.
 - **0.12's file is the comp.sources.unix v13 posting**: oldlinux `Linux-0.12/sources/usr.bin/file.tar.Z` sits under sources but holds only the binary and magic. The binary's version strings (file.c 1.14, apprentice.c 1.8, fsmagic.c 1.8, softmagic.c 1.7) match v13i027–028. The rebuild has the same a.out header and code; only the data addresses shift by 4 bytes, from libc. Three changes:
   - a skipped `#ifndef` block in `fsmagic.c` contains `` `major' ``, and gcc 1.40's cpp fails on the apostrophe;
@@ -413,7 +437,15 @@ umount /dev/fd1
   - the posting lost the newline after the first line of `magdir/xenix`.
 - **0.12's magic has a few extra entries**: two for bash scripts, one for bison output, and a `#/etc/magic` header, probably added by whoever ported it. The magic here is built from `magdir/` only.
 - **Arithmetic expansion in bash 1.10 and 1.12 does not take `$var`**: `$((i*2))` works, `$(($i*2))` and `$(( $1 * 2 ))` are syntax errors. The stock 0.12 sh behaves the same.
+- **0.12 RAM disk size**: it is set by `RAMDISK` (in KB) in the Makefile. At boot `rd_load()` reads a minix image from block 256 of the root device, which must be a floppy (major 2), and then sets the root device to 0x0101. A 1.44M floppy minus the first 256 blocks leaves at most 1184 blocks.
+  - After the minix super block, bitmaps, inode table and the indirect block of every file over 7K, the first program list was about 35 blocks too big.
+  - The installer needs no egrep, gawk or sed; without them about 30 blocks are free.
+- **grep 1.5 has no `-q`** and no `-E` (egrep is the same grep.c built with `-DEGREP`). rt.sh checks with `grep -c` instead.
+- **strip says "cannot read string table size"** for bash and fdisk: they were linked with `-s` and have no symbols. strip still exits 0, so nothing is wrong.
+- **`ROOT_DEV=FLOPPY`** makes tools/build write 0 into the Image, and bootsect then picks the floppy root from the sectors per track (0x21c for 1.44M).
+- **qemu's floppy controller does not work with 0.12**: even the stock boot and root floppies hang reading the floppy. Host checks used Bochs instead, and the final check was in 86Box.
 
 ### Next
 
-- **Finally**: a RAMDISK kernel boot floppy plus a RAM root image built from these programs.
+- The installation itself: an install script and the system package floppies for the hard disk.
+- Add the extra entries of the 0.12 magic (bash, bison, `#/etc/magic`) on the hard disk system.

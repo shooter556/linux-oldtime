@@ -1,9 +1,8 @@
 # Rebuild the root tools from source on Linux 0.12 (bash 1.12) with gcc 1.40.
-# rt1.flp (phase 1): libc-0.12, fileutils 3.1, textutils 1.1, tar 1.10.
-# rt2.flp (phase 2): compress 4.3d, fdisk 0.91, mkfs/mknod/mkswap/fsck, mount/umount, sync.
-# rt3.flp (phase 3): shellutils 1.5, grep 1.5, sed 1.08, stty, uniq, update, gawk 2.11.
-# rt4.flp (phase 4): bash 1.10.
-# rt5.flp (phase 5): elvis 1.4, file.
+# rt1.flp (phase 1): libc-0.12, fileutils 3.1, textutils 1.1, tar 1.10;
+#                    compress 4.3d, fdisk 0.91, mkfs/mknod/mkswap/fsck, mount/umount, sync.
+# rt2.flp (phase 2): shellutils 1.5, grep 1.5, sed 1.08, stty, uniq, update, gawk 2.11; elvis 1.4, file.
+# rt3.flp (phase 3): bash 1.10; boot floppy with a RAM root (0.12 kernel built with RAMDISK).
 # The floppy is a minix fs in drive B:  mount /dev/fd1 /mnt; sh /mnt/rt.sh env -n
 M=/mnt
 DIR=/usr/src/rt
@@ -19,22 +18,24 @@ usage() {
   echo "  fileutils  configure + make fileutils-3.1 in $DIR"
   echo "  textutils  configure + make textutils-1.1 in $DIR (lib/regex.c without -O)"
   echo "  tar        make tar-1.10 in $DIR"
-  echo "rt2.flp steps (after phase 1):"
   echo "  compress   build compress 4.3d in $DIR/compress"
   echo "  fdisk      build fdisk 0.91 in $DIR/fdisk (hdreg.h with HDIO_REQ from its ioctl.patch,"
   echo "             fdisk.c with fflush after each prompt)"
   echo "  system     build mkfs mknod mkswap fsck mount umount sync in $DIR/system"
-  echo "rt3.flp steps (after phase 1):"
+  echo "rt2.flp steps (after phase 1):"
   echo "  shellutils configure + make shellutils-1.5 (logname and test don't build, not needed)"
   echo "  grep       make grep and egrep in $DIR/grep-1.5 (dfa.h without its size_t typedefs)"
   echo "  sed        configure + make sed-1.08"
   echo "  misc       build stty, uniq (with 4.3BSD-Reno getopt.c) and update"
   echo "  gawk       make gawk-2.11 (Linux port already applied)"
-  echo "rt4.flp steps (after phases 1 and 3):"
-  echo "  bash       make bash-1.10 (bash-1.12.lx changes already applied)"
-  echo "rt5.flp steps (after phases 1 and 3):"
   echo "  elvis      make elvis-1.4 with elvis.mk (System-V settings)"
   echo "  file       make file and magic in $DIR/file"
+  echo "rt3.flp steps (after phases 1 and 2):"
+  echo "  bash       make bash-1.10 (bash-1.12.lx changes already applied)"
+  echo "  kernel     build the stock 0.12 kernel in $DIR/linux-0.12 with RAMDISK=1184,"
+  echo "             ROOT_DEV=FLOPPY, SWAP_DEV=NONE and a US keyboard"
+  echo "  bootdisk   (blank floppy in B, run from $DIR/rt.sh) make the RAM root on it, save it"
+  echo "             as $DIR/rd.img, then write Image at block 0 and rd.img at block 256"
   echo "  -n, --dry-run  print commands only;  -a, --apply  really run"
   exit 1
 }
@@ -48,6 +49,10 @@ run() {
 fixmk() {
   run "sed -e 's/^DEFS = /DEFS = -D_POSIX_SOURCE /' -e 's/^CDEBUG = -g/CDEBUG =/' -e 's/^LDFLAGS = -g/LDFLAGS =/' Makefile > Makefile.rt"
   run "mv Makefile.rt Makefile"
+}
+
+chk() {  # grep 1.5 has no -q
+  [ $DRY = 1 ] || [ "`grep -c \"$1\" $2`" != 0 ] || { echo "FAILED: no '$1' in $2"; exit 1; }
 }
 
 untar() {  # $1 file on the floppy, $2 directory it unpacks to
@@ -69,7 +74,7 @@ case "$2" in
   -a|--apply) DRY=0 ;;
   *) usage ;;
 esac
-[ -f $M/rt.sh ] || { echo "mount rt1.flp first: mount /dev/fd1 $M"; exit 1; }
+[ "$CMD" = bootdisk ] || [ -f $M/rt.sh ] || { echo "mount the rt floppy first: mount /dev/fd1 $M"; exit 1; }
 [ -d /usr/src ] || run "mkdir /usr/src"
 [ -d $DIR ] || run "mkdir $DIR"
 
@@ -130,7 +135,7 @@ tar)
   # Linux has size_t, strstr, and valloc in libc; dirent.h lacks MAXNAMLEN; default archive is stdin/stdout
   # testpad is run from the build directory
   run "PATH=.:\$PATH make tar 'DEFS=-DUSG -DSIGNAL_VOID -DHAVE_SIZE_T -DMAXNAMLEN=255 -DHAVE_STRSTR -Dvalloc=tar_valloc' 'DEF_AR_FILE=\\\"-\\\"' COPTS=-O 'YACC=bison -y'"
-  echo "done: the programs are in $DIR/{fileutils-3.1/src,textutils-1.1/src,tar-1.10}"
+  echo "next: sh $M/rt.sh compress --apply"
   ;;
 compress)
   untar c43d.tar.Z compress
@@ -155,7 +160,7 @@ system)
   run "make mkfs mknod mkswap fsck"
   # same flags as the Makefile's CC
   run "for p in mount umount sync; do gcc -Wall -O -finline-functions -fstrength-reduce -o \$p \$p.c || exit 1; done"
-  echo "done: the programs are in $DIR/{compress,fdisk,system}"
+  echo "done: the programs are in $DIR/{fileutils-3.1/src,textutils-1.1/src,tar-1.10,compress,fdisk,system}"
   ;;
 shellutils)
   untar su-1.5.tar.Z shellutils-1.5
@@ -194,27 +199,71 @@ misc)
 gawk)
   untar gk-2.11.tar.Z gawk-2.11
   run "make gawk"
-  echo "done: the programs are in $DIR/{shellutils-1.5/src,grep-1.5,sed-1.08,stty,uniq,update,gawk-2.11}"
+  echo "next: sh $M/rt.sh elvis --apply"
   ;;
 bash)
   untar ba-1.10.tar.Z bash-1.10
   # newversion.c compares floats and gnulib has no __cmpsf2: let gcc use the 387
   run "gcc -m80387 -O -o newversion.aux newversion.c"
-  # builtins/psize.sh pipes into sleep (shellutils, phase 3); mksysdefs' who, awk and id are optional
+  # builtins/psize.sh pipes into sleep (shellutils, phase 2); mksysdefs' who, awk and id are optional
   run "PATH=$DIR/shellutils-1.5/src:\$PATH make CC=gcc 'SQUASH_BLANKS=cat -s'"
-  echo "done: $DIR/bash-1.10/bash"
+  echo "next: sh $M/rt.sh kernel --apply"
   ;;
 elvis)
   untar el-1.4.tar.Z elvis-1.4
   run "cp $M/elvis.mk Makefile"
-  # the compile date goes in through `date` (shellutils, phase 3)
+  # the compile date goes in through `date` (shellutils, phase 2)
   run "PATH=$DIR/shellutils-1.5/src:\$PATH make"
   echo "next: sh $M/rt.sh file --apply"
   ;;
 file)
   untar file-1.tar.Z file
   run "make CC=gcc file magic"
-  echo "done: the programs are in $DIR/{elvis-1.4,file}"
+  echo "done: the programs are in $DIR/{shellutils-1.5/src,grep-1.5,sed-1.08,stty,uniq,update,gawk-2.11,elvis-1.4,file}"
+  ;;
+kernel)
+  untar lx-0.12.tar.Z linux-0.12
+  run "sed -e 's/^RAMDISK = #-DRAMDISK=512\$/RAMDISK = -DRAMDISK=1184/' -e 's|^ROOT_DEV=/dev/hd6\$|ROOT_DEV=FLOPPY|' -e 's|^SWAP_DEV=/dev/hd2\$|SWAP_DEV=NONE|' Makefile > Makefile.rt"
+  run "mv Makefile.rt Makefile"
+  chk '^RAMDISK = -DRAMDISK=1184$' Makefile; chk '^ROOT_DEV=FLOPPY$' Makefile; chk '^SWAP_DEV=NONE$' Makefile
+  run "sed 's/^#define KBD_FINNISH\$/#define KBD_US/' kernel/chr_drv/keyboard.S > keyboard.rt"
+  run "mv keyboard.rt kernel/chr_drv/keyboard.S"
+  chk '^#define KBD_US$' kernel/chr_drv/keyboard.S
+  run "make Image"
+  # the next step needs drive B for the blank floppy
+  run "cp $M/rt.sh $M/rc $DIR/"
+  echo "next: umount /dev/fd1; put a blank floppy in drive B; sh $DIR/rt.sh bootdisk --apply"
+  ;;
+bootdisk)
+  R=$DIR/rd
+  S=$DIR/system
+  run "rm -rf $R; mkdir $R $R/bin $R/etc"
+  for p in bash-1.10/bash:sh fdisk/fdisk system/mkfs system/mkswap system/fsck system/mknod system/mount \
+           system/umount system/sync tar-1.10/tar compress/compress grep-1.5/grep elvis-1.4/elvis:vi \
+           fileutils-3.1/src/ls fileutils-3.1/src/cp fileutils-3.1/src/mv fileutils-3.1/src/rm \
+           fileutils-3.1/src/mkdir fileutils-3.1/src/ln fileutils-3.1/src/chmod fileutils-3.1/src/dd \
+           textutils-1.1/src/cat update/update:../etc/update; do
+    case $p in
+      *:*) src=${p%%:*} dst=${p#*:} ;;
+      *) src=$p dst=`basename $p` ;;
+    esac
+    run "cp $DIR/$src $R/bin/$dst; strip $R/bin/$dst"
+  done
+  run "cp $DIR/rc /etc/termcap $R/etc/"
+  run "$S/mkfs /dev/fd1 1184"
+  run "$S/mount /dev/fd1 /mnt"
+  run "cd $R; tar cf - . | (cd /mnt; tar xf -)"
+  run "cd /mnt; mkdir dev mnt tmp usr; > etc/mtab"
+  run "cd /mnt/dev; for i in 0 1 2 3 4 5 6 7 8; do $S/mknod hd\$i b 3 \$i || exit 1; done"
+  run "cd /mnt/dev; $S/mknod tty c 5 0 && $S/mknod tty0 c 4 0 && $S/mknod tty1 c 4 1 && $S/mknod tty2 c 4 2 && $S/mknod tty3 c 4 3"
+  run "cd /mnt/dev; $S/mknod fd0 b 2 28 && $S/mknod fd1 b 2 29 && $S/mknod floppy0 b 2 28 && $S/mknod floppy1 b 2 29 && chmod 600 *"
+  run "cd /; ls -lR /mnt; $S/umount /dev/fd1"
+  run "$S/fsck /dev/fd1"
+  run "dd if=/dev/fd1 of=$DIR/rd.img bs=1024 count=1184"
+  run "dd if=$DIR/linux-0.12/Image of=/dev/fd1 bs=1024"
+  run "dd if=$DIR/rd.img of=/dev/fd1 bs=1024 seek=256"
+  run "sync"
+  echo "done: boot from the floppy in B (put it in drive A)"
   ;;
 *) usage ;;
 esac

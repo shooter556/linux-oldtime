@@ -6,25 +6,27 @@ SRC=${OLDLINUX:-}
 NG= HIST= WC= OUT= PH= FORCE=0
 
 usage() {
-    echo "Usage: $(basename "$0") -p|--phase 1|2|3|4|5 -s|--source DIR -k|--history DIR [-g|--netgems DIR] [-w|--walnut DIR] -o|--output FLOPPY_IMAGE [-f|--force]"
+    echo "Usage: $(basename "$0") -p|--phase 1|2|3 -s|--source DIR -k|--history DIR -g|--netgems DIR [-w|--walnut DIR] -o|--output FLOPPY_IMAGE [-f|--force]"
     echo
     echo "Build a 1.44M minix v1 floppy (mkfs.minix -1 -n 14, filled through sudo mount -o loop)"
-    echo "for rebuilding the root tools from source on Linux 0.12 with gcc 1.40. Both phases"
-    echo "carry the same guest script rt.sh."
-    echo "  phase 1 (rt1.flp): lib-0.12 source, 0.12 kernel headers, fileutils 3.1, textutils 1.1,"
-    echo "    tar 1.10, build helpers (tr, bison 1.14, echo.c), the stock libc-0.12.a for"
-    echo "    comparison, fread.c with the EOF fix from lib.patch.Z. Needs -g."
-    echo "  phase 2 (rt2.flp): compress 4.3d, fdisk 0.91 (+ hdreg.h from its ioctl.patch, fdisk.c"
-    echo "    flushing its prompts), system-0.12 (mkfs mknod mkswap fsck), mount, umount, sync.c."
-    echo "    Needs -w."
-    echo "  phase 3 (rt3.flp): shellutils 1.5, grep 1.5 (dfa.h without its size_t typedef),"
-    echo "    sed 1.08, stty 0.1, uniq 5.2 (+ 4.3BSD-Reno getopt.c), update.c (reconstructed),"
-    echo "    gawk 2.11 (unpacked from comp.sources.unix v22i087-102, + gawk-2.11-linux.diff). Needs -g."
-    echo "  phase 4 (rt4.flp): bash 1.10 with bash-1.10-linux.diff (the bash-1.12.lx changes) applied. Needs -g."
-    echo "  phase 5 (rt5.flp): elvis 1.4 (+ elvis.mk, the System-V settings of its Makefile.mix), file 1.x"
-    echo "    (Ian Darwin, unpacked from comp.sources.unix v13i027-028). Needs -g."
+    echo "for rebuilding the root tools from source on Linux 0.12 with gcc 1.40. Every floppy"
+    echo "carries the same guest script rt.sh."
+    echo "  phase 1 (rt1.flp), base and system tools. Needs -w."
+    echo "    lib-0.12 source, 0.12 kernel headers, fileutils 3.1, textutils 1.1, tar 1.10, build"
+    echo "    helpers (tr, bison 1.14, echo.c), the stock libc-0.12.a for comparison, fread.c with the"
+    echo "    EOF fix from lib.patch.Z; compress 4.3d, fdisk 0.91 (+ hdreg.h from its ioctl.patch,"
+    echo "    fdisk.c flushing its prompts), system-0.12 (mkfs mknod mkswap fsck), mount, umount, sync.c."
+    echo "  phase 2 (rt2.flp), everyday tools:"
+    echo "    shellutils 1.5, grep 1.5 (dfa.h without its size_t typedef), sed 1.08, stty 0.1,"
+    echo "    uniq 5.2 (+ 4.3BSD-Reno getopt.c), update.c (reconstructed), gawk 2.11 (unpacked from"
+    echo "    comp.sources.unix v22i087-102, + gawk-2.11-linux.diff); elvis 1.4 (+ elvis.mk, the"
+    echo "    System-V settings of its Makefile.mix), file 1.x (Ian Darwin, v13i027-028)."
+    echo "  phase 3 (rt3.flp), bash and the boot floppy:"
+    echo "    bash 1.10 with bash-1.10-linux.diff (the bash-1.12.lx changes) applied; the stock 0.12"
+    echo "    kernel source (from -k) and the RAM root's /etc/rc, to build a boot floppy whose RAM"
+    echo "    disk (blocks 256-1439) holds the install tools."
     echo
-    echo "  -p, --phase N      1 to 5"
+    echo "  -p, --phase N      1 to 3"
     echo "  -s, --source DIR   oldlinux-files tree (default: \$OLDLINUX)"
     echo "  -k, --history DIR  Linux history.git clone (tag 0.12 gives include/)"
     echo "  -g, --netgems DIR  NetGems 1991 CD tree (its gnu/ holds the GNU sources)"
@@ -49,10 +51,9 @@ while [ $# -gt 0 ]; do
         *) usage ;;
     esac
 done
-case "$PH" in 1|2|3|4|5) ;; *) usage ;; esac
-[ -n "$OUT" ] && [ -n "$SRC" ] && [ -n "$HIST" ] || usage
-[ $PH = 2 ] || [ -n "$NG" ] || usage
-[ $PH != 2 ] || [ -n "$WC" ] || usage
+case "$PH" in 1|2|3) ;; *) usage ;; esac
+[ -n "$OUT" ] && [ -n "$SRC" ] && [ -n "$HIST" ] && [ -n "$NG" ] || usage
+[ $PH != 1 ] || [ -n "$WC" ] || usage
 git -C "$HIST" rev-parse -q --verify 0.12 >/dev/null || { echo "[ERROR] no tag 0.12 in '$HIST'" >&2; exit 1; }
 [ ! -e "$OUT" ] || [ $FORCE = 1 ] || { echo "[ERROR] $OUT exists (use -f)" >&2; exit 1; }
 for c in compress mkfs.minix fsck.minix unzip patch python3; do
@@ -66,8 +67,7 @@ R=$W/flp
 mkdir -p "$R" "$W/x" "$W/mnt"
 cp "$HERE/rt.sh" "$R/rt.sh"
 
-case $PH in
-1)
+part1() {
     L=$SRC/libs/libc/libc-0.1x
     B12=$SRC/Linux-0.12/binaries
     need "$L/lib-0.12.tar.Z" "$L/libc-0.12.a.Z" "$L/include-0.11.tar.Z" "$L/lib.patch.Z" "$B12/usr.bin/tr.Z" "$B12/compilers/bison.tar.Z" \
@@ -126,8 +126,8 @@ int main(int argc, char **argv)
 	return 0;
 }
 EOF
-    ;;
-2)
+}
+part2() {
     O=$SRC/bin-src
     Z=$WC/MSDOS/COMPRESS/COMP430S.ZIP
     need "$Z" "$O/system-0.12.tar.Z" "$O/mount.c.Z" "$O/umount.c.Z" "$O/fdisk-0.91.tar.Z"
@@ -154,8 +154,8 @@ EOF
         awk '$0 == "\t\tfputs(mesg, stdout);" { $0 = "\t\tfputs(mesg, stdout), fflush(stdout);"; n++ } { print } END { exit n != 1 }' > "$R/fdisk.c" ||
         { echo "[ERROR] fdisk.c not patched" >&2; exit 1; }
     printf '#include <unistd.h>\n\nint main(void)\n{\n\tsync();\n\treturn 0;\n}\n' > "$R/sync.c"
-    ;;
-3)
+}
+part3() {
     O=$SRC/bin-src
     V=$NG/usenet/comp.sources.unix/volume22
     GAWK_PARTS=$(for i in $(seq 87 102); do echo "$V/v22i$(printf %03d $i).Z"; done)
@@ -203,14 +203,14 @@ PYEOF
     # the 7-part manual is not needed on the floppy
     rm -f "$W/x/gawk-2.11"/gawk.texinfo.0*
     tar --format=v7 --owner=0 --group=0 --sort=name -cf - -C "$W/x" gawk-2.11 | compress -c > "$R/gk-2.11.tar.Z"
-    ;;
-4)
+}
+part4() {
     need "$NG/gnu/bash-1.10.tar.Z" "$HERE/bash-1.10-linux.diff"
     gzip -dc "$NG/gnu/bash-1.10.tar.Z" | tar xf - -C "$W/x"
     patch -s -d "$W/x/bash-1.10" -p1 < "$HERE/bash-1.10-linux.diff"
     tar --format=v7 --owner=0 --group=0 --sort=name -cf - -C "$W/x" bash-1.10 | compress -c > "$R/ba-1.10.tar.Z"
-    ;;
-5)
+}
+part5() {
     V=$NG/usenet/comp.sources.unix/volume13
     need "$NG/gnu/elvis-1.4.tar.Z" "$V/v13i027.Z" "$V/v13i028.Z"
     cp "$NG/gnu/elvis-1.4.tar.Z" "$R/el-1.4.tar.Z"
@@ -257,7 +257,19 @@ PYEOF
         "$F/magdir/xenix" > "$W/x/f.x" && mv "$W/x/f.x" "$F/magdir/xenix" ||
         { echo "[ERROR] magdir/xenix not patched" >&2; exit 1; }
     tar --format=v7 --owner=0 --group=0 --sort=name -cf - -C "$W/x" file | compress -c > "$R/file-1.tar.Z"
-    ;;
+}
+part6() {
+    git -C "$HIST" archive --prefix=linux-0.12/ 0.12 | tar xf - -C "$W/x"
+    tar --format=v7 --owner=0 --group=0 --sort=name -cf - -C "$W/x" linux-0.12 | compress -c > "$R/lx-0.12.tar.Z"
+    # /etc/rc of the stock 0.12 root floppy
+    printf '/etc/update &\n> /etc/mtab\necho " Ok. "\n' > "$R/rc"
+}
+
+# the disks follow the build order: base, then everyday tools, then bash and the boot disk
+case $PH in
+1) part1; part2 ;;
+2) part3; part5 ;;
+3) part4; part6 ;;
 esac
 
 LONG=$(cd "$R" && find . -name '???????????????*' | head -1)
