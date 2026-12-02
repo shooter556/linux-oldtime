@@ -27,35 +27,99 @@
 
 主机需要：bash、git、gzip、tar、awk、`compress`（ncompress）、unzip、patch、python3、`mkfs.minix`/`fsck.minix`（util-linux），还要能 `sudo mount -t minix -o loop`（内核要有 minix 文件系统）。
 
-### 源码来源
+### 源码来源和版本考证
 
-| 程序 | 版本 | 来源 |
-|---|---|---|
-| libc | lib-0.12（Linus） | oldlinux `libs/libc/libc-0.1x/lib-0.12.tar.Z`，另打 `lib.patch.Z` 里的 fread 修复（见下） |
-| 头文件 | 0.12 | 历史仓库 tag `0.12` 的 `include/`；`limits.h`、`grp.h` 取自 `include-0.11.tar.Z` 并按 0.12 修正；另加一个 `memory.h` 桩 |
-| fileutils | 3.1 | Net Gems 1991 光盘 `gnu/fileutils-3.1.tar.Z` |
-| textutils | 1.1 | Net Gems 1991 光盘 `gnu/textutils-1.1.tar.Z`（md5 `a72b8ba633be07b6c778cb242facee62`） |
-| tar | GNU 1.10 | Net Gems 1991 光盘 `gnu/tar-1.10.tar.Z` |
-| compress | 4.3d（Don Gloistein，1990-01-18） | Walnut Creek Source Code CD-ROM（1992 年 3 月，[archive.org CDROM_March92](https://archive.org/details/CDROM_March92)）`MSDOS/COMPRESS/COMP430S.ZIP` |
-| fdisk | 0.91（Owen LeBlanc，1992-04） | oldlinux `bin-src/fdisk-0.91.tar.Z` |
-| mkfs、mknod、mkswap、fsck | 0.12（Linus） | oldlinux `bin-src/system-0.12.tar.Z` |
-| mount、umount | 0.12（Linus） | oldlinux `bin-src/mount.c.Z`、`umount.c.Z` |
-| sync | — | 本目录自己写的 `sync.c`，只调用 `sync()` |
-| basename、sleep | shellutils 1.5 | Net Gems 1991 光盘 `gnu/shellutils-1.5.tar.Z` |
-| grep、egrep | GNU grep 1.5 | oldlinux `bin-src/grep-1.5.tar.Z` |
-| sed | GNU sed 1.08 | Net Gems 1991 光盘 `gnu/sed-1.08.tar.Z` |
-| stty | 0.1（Foard） | oldlinux `bin-src/stty.tar.Z` |
-| uniq | 4.3BSD-Reno 5.2 | oldlinux `bin-src/uniq.src.tar.Z`，配本目录的 `getopt.c` |
-| update | — | 本目录的 `update.c`，从 0.12 的 `/bin/update` 反汇编还原（见下） |
-| bash | 1.10 | Net Gems 1991 光盘 `gnu/bash-1.10.tar.Z`，打上本目录的 `bash-1.10-linux.diff` |
-| elvis（vi） | 1.4（Steve Kirkendall，1990-12） | Net Gems 1991 光盘 `gnu/elvis-1.4.tar.Z`，用它 `Makefile.mix` 里的 System-V 设置 |
-| file | Ian Darwin 1.x（file.c 1.14，1988） | Net Gems 1991 光盘 `usenet/comp.sources.unix/volume13/v13i027`–`v13i028` |
-| gawk | 2.11 | Net Gems 1991 光盘 `usenet/comp.sources.unix/volume22/v22i087`–`v22i102`，打上 oldlinux `Linux-0.11/ports/gawk-diffs`（1991-12-11）整理成的 `gawk-2.11-linux.diff` |
-| 内核 | 0.12 | 历史仓库 tag `0.12`，只改 Makefile 和键盘布局（见下） |
+**拿什么当“原版”**：
+- 现在流传的 0.12 root 盘 oldlinux `Linux-0.12/images/rootimage-0.12.Z`；
+- `Linux-0.12/binaries/` 下当年单独发布的二进制；
+- 0.12 root 盘上没有的程序，参考 0.11 root 盘 `images/rootimage-0.11-20040305`，但这张盘是 2004 年拼起来的，只能作参考。
 
-构建期间用到、这一轮还没有从源码重编的：`tr`（`Linux-0.12/binaries/usr.bin/tr.Z`）、bison 1.14（`compilers/bison.tar.Z`），以及自己写的 `/bin/echo`（0.12 的 echo 只是 bash 内建命令，make 直接执行命令时找不到）。
+**怎么考证**：看二进制里的版本字符串、RCS 标识和 a.out 段大小，再跟找到的源码在 0.12 上编出来的结果对比。tsx-11 1992-01-17 的目录显示，当时随 0.12 发布源码的只有 Linux 专用的部分（system-0.12、mount、umount、stty、df、libc），GNU 工具都是原样编译的，所以只要找到同版本的原版源码就行。
 
-Net Gems 1991 的完整光盘可以在 [discmaster](http://discmaster.textfiles.com/) 找到（"Net Gems: The Best of 1991"）。compress 4.3d 的线索来自 [ncompress 的历史页面](https://vapier.github.io/ncompress/)。
+**怎么选**：
+1. 有同版本的源码，就用同版本；
+2. 同版本源码已经找不到的，用 0.12（1992 年 1 月）发布时已经有的、最接近的版本；
+3. 什么源码都没有的，按反汇编还原。
+
+#### 总表
+
+| 程序 | 0.12 原版 | 这里用的 | 一致程度 | 来源 |
+|---|---|---|---|---|
+| libc | libc-0.12.a | lib-0.12 + fread 修复 | 同版本 | oldlinux `libs/libc/libc-0.1x/lib-0.12.tar.Z`、`lib.patch.Z` |
+| 头文件 | 0.12 内核 include | 同左，补 3 个文件 | 同版本 | 历史仓库 tag `0.12`；oldlinux `libs/libc/libc-0.1x/include-0.11.tar.Z` |
+| ls、cp、mv、rm 等 | fileutils 2.x | fileutils 3.1 | 原版源码已失传，用 0.12 发布时的最新版 | Net Gems 1991 `gnu/fileutils-3.1.tar.Z` |
+| cat、head、cut 等 | fileutils 2.x 自带 | textutils 1.1 | 同上 | Net Gems 1991 `gnu/textutils-1.1.tar.Z`（md5 `a72b8ba633be07b6c778cb242facee62`） |
+| tar | 0.12 没有；0.11 盘上是 GNU tar 1.10 | GNU tar 1.10 | 同版本 | Net Gems 1991 `gnu/tar-1.10.tar.Z` |
+| compress | 0.12 没有；0.11 盘上是 4.3（88/12/26） | 4.3d（90/01/18） | 同一条线，最接近的有源码版本 | Walnut Creek Source Code CD-ROM（1992-03，[archive.org CDROM_March92](https://archive.org/details/CDROM_March92)）`MSDOS/COMPRESS/COMP430S.ZIP` |
+| fdisk | 没有能分区的 fdisk | 0.91（1992-04） | 晚于 0.12，是最早能分区的版本 | oldlinux `bin-src/fdisk-0.91.tar.Z` |
+| mkfs、mknod、mkswap、fsck | system-0.12 | 同左 | 同版本 | oldlinux `bin-src/system-0.12.tar.Z` |
+| mount、umount | 0.12 | 同左 | 同版本 | oldlinux `bin-src/mount.c.Z`、`umount.c.Z` |
+| sync | 没有 | 自己写 | — | mkrt.sh 生成的 `sync.c` |
+| update | 只有二进制 | 反汇编还原 | 代码逐字节一致 | 本目录 `update.c` |
+| basename、sleep、date | shellutils 1.5 | 同左 | 同版本 | Net Gems 1991 `gnu/shellutils-1.5.tar.Z` |
+| grep、egrep | GNU grep 1.5 | 同左 | 同版本 | oldlinux `bin-src/grep-1.5.tar.Z` |
+| sed | GNU sed 1.08 | 同左 | 同版本，大小相同 | Net Gems 1991 `gnu/sed-1.08.tar.Z` |
+| stty | 0.1（Foard） | 同左 | 同版本 | oldlinux `bin-src/stty.tar.Z` |
+| uniq | 4.3BSD-Reno uniq.c 5.2 | 同左 | 同版本 | oldlinux `bin-src/uniq.src.tar.Z`，配本目录 `getopt.c` |
+| gawk | root 盘没有；`binaries/usr.bin/gawk` 是 2.11 | 2.11 + Linux 移植补丁 | 同版本，text 段大小相同 | Net Gems 1991 `usenet/comp.sources.unix/volume22/v22i087`–`v22i102`；oldlinux `Linux-0.11/ports/gawk-diffs` |
+| sh | 1992 年 1 月的原版已失传 | bash 1.10 + bash-1.12.lx 的 Linux 改动 | 推测的版本 | Net Gems 1991 `gnu/bash-1.10.tar.Z`；本目录 `bash-1.10-linux.diff` |
+| vi | elvis 1.4 | 同左 | 同版本，三个段大小相同 | Net Gems 1991 `gnu/elvis-1.4.tar.Z` |
+| file | Ian Darwin file.c 1.14 | 同左 | 代码相同 | Net Gems 1991 `usenet/comp.sources.unix/volume13/v13i027`–`v13i028` |
+| 内核 | 0.12 | 同左，只改配置 | 同版本 | 历史仓库 tag `0.12` |
+| `/etc/termcap`、`/etc/rc` | root 盘上的数据文件 | 原样照用 | 相同 | 硬盘系统上的 `/etc/termcap`（装自 0.12 root 盘）；rc 由 mkrt.sh 按原版写出 |
+
+Net Gems 1991 的完整光盘可以在 [discmaster](http://discmaster.textfiles.com/) 找到（"Net Gems: The Best of 1991"，文件日期 1991-12-18）。compress 4.3d 的线索来自 [ncompress 的历史页面](https://vapier.github.io/ncompress/)。
+
+构建期间用到、这一轮还没有从源码重编的：`tr`（`Linux-0.12/binaries/usr.bin/tr.Z`）、bison 1.14（`Linux-0.12/binaries/compilers/bison.tar.Z`），以及自己写的 `/bin/echo`（0.12 的 echo 只是 bash 内建命令，make 直接执行命令时找不到）。它们只在编译时用，不进内存根盘。
+
+#### 逐个说明
+
+- **libc**：`lib-0.12.tar.Z` 就是 Linus 的 0.12 libc 源码（文件日期 1991-08 到 1992-01），跟官方 `libc-0.12.a` 对得上（见“验证结果”）。
+  - 多打了一处 fread 修复。不打的话，textutils 的 sort 读到文件尾会死循环；官方 libc-0.12.a 也有这个 bug。
+  - 这个修复当年就有：同目录的 `lib.patch.Z`，是 Kai Uwe Rommel 1991-10-03 发在 comp.os.minix 上的补丁，1992-01-16 被转到 linux-activists。它的第一处改动 lib-0.12 里已经有了，只缺第二处 `if (red == 0) SETFLAG(fp, _IOEOF);`。
+- **头文件**：用 0.12 内核的 `include/`。内核里没有的 `limits.h`、`grp.h` 取自 `include-0.11.tar.Z`（硬盘系统的 `/usr/include` 就是从它装的），并按 0.12 修正：`NGROUPS_MAX` 改成内核的 32，`setgroups` 的原型跟 unistd.h 一致。`memory.h` 是个桩，textutils 定义了 `STDC_HEADERS` 时会引用它。
+- **fileutils 3.1 和 textutils 1.1**：0.12 原版 root 盘上的 ls、cp、cat 等其实是 fileutils 2.x。
+  - 证据：没有 version.o；touch 链接的是 posixtime.o（3.1 里叫 posixtm.o）；cat、cut、head、tail、paste、cmp 也还在包里，而它们 1991 年 7 月就拆到 textutils 了。
+  - 原版是 gcc 1.x 加 libc-0.12 编的：二进制里有 `gcc_compiled.` 标记，du 里的库函数跟 lib-0.12 逐字节一致。
+  - 2.x 的源码哪里都没找到（discmaster、ftp.gnu.org/old-gnu、Net Gems、Atari 的 GNU 移植集都查过）。所以改用 0.12 发布时的最新版 fileutils 3.1，拆出去的文本工具用 textutils 1.1。3.1 编出来的 text、data 段按页取整后跟原版一样大。textutils 1.0 也没找到。
+- **tar**：0.12 root 盘上没有 tar。0.11 盘上的是 GNU tar 1.10，默认从 stdin 读、往 stdout 写，用了 USG、getdate 和 rtape_lib。tsx-11 上的 tar-1.10.tar.Z 是残缺的，Net Gems 上的是完整的。编出来 149151 字节，原版 149127 字节。原版 tar 能读这里做的归档。
+- **compress**：0.11 root 盘上的 compress 是 `compress,v 4.3 88/12/26 don`。
+  - 这张盘是 2004 年拼起来的，compress、mount、mkfs 等文件的日期都是 2004 年。0.11 和 0.12 的原始二进制集里都没有 compress，0.12 的 root 盘上也没有 compress、tar、mount、mkfs、fdisk。
+  - 88/12/26 那一版的源码没找到。4.3d 是 Don Gloistein 这条线的最后一版，当年没在 Usenet 发过，只在 FTP 和 CompuServe 上流传。它跟 88/12/26 的用法和提示完全一样，只有 `-V` 的版本输出不同（1989 年 10 月改过），也早于 0.12。
+  - 其他候选：Net Gems `usenet/compress.tar` 是 4.0；4.3BSD 自带的是另一条线（4.0 加 Berkeley 修改，版本 5.9）；Nulib 里只嵌了 4.3 的核心代码，不是完整程序。
+- **fdisk**：system-0.12 里的 `fdisk.c` 只能列出分区表，不能分区。0.91（Owen LeBlanc，1992-04）晚于 0.12，但它是能找到的最早能分区的 fdisk，硬盘安装用的 install.flp 也一直用它的二进制。它的 `ioctl.patch` 要内核加 `HDIO_REQ`，这里只补头文件，不改内核。
+- **mkfs、mknod、mkswap、fsck、mount、umount**：都是随 0.12 发布的 Linux 专用源码。0.11 root 盘上的 mount、umount、mkfs、mknod，跟用这些源码编出来的程序代码逐条指令一致，不同的只是链接进来的 libc。mkfs 和 mknod 改用旧的 gccbin libc 链接后，整个文件只差 2 个字节。
+- **sync**：0.11、0.12 的 root 盘都没有 sync。安装完重启前要用它把缓冲写回磁盘，所以自己写了一个只调用 `sync()` 的程序。
+- **update**：没有源码。0.01 到 0.12 的 `/bin/update` 是同一个文件（md5 `7a59d491…`）。程序很简单：忽略 SIGTERM、SIGINT，关掉 0–19 号文件描述符，切到 `/`，然后每 30 秒 `sync()` 一次。按反汇编写回 C 后，用 gcc 1.40 -O 编出来的 0x88 字节代码，除了 11 个 call 的偏移，跟原版逐字节相同。Minix 1.5 的 update.c 是同样的思路，但不是同一份代码。
+- **shellutils 1.5**：0.12 root 盘的 basename 写着 `GNU shellutils version 1.5`。Net Gems 上的 1.5（ChangeLog 到 1991-12-12）就是这一版。sleep 和 date 不在 root 盘上，编 bash 和 elvis 时要用，同一个包里就有。
+- **grep 1.5**：root 盘的 grep 写着 `GNU e?grep, version 1.5`，源码就在 oldlinux `bin-src`。
+- **sed 1.08**：root 盘的 sed 写着 `GNU sed version 1.08`。重编出来的大小跟它一样，都是 75573 字节。
+- **stty 0.1**：Foard 写的 Linux 专用程序，随 0.12 发布。`stty.tar.Z` 里也带着原版二进制，解出来保留为 `stty.orig`。
+- **uniq**：root 盘的 uniq 是 4.3BSD-Reno 的 `uniq.c 5.2 (Berkeley) 6/1/90`，源码在 oldlinux `bin-src`。原版链接的是 0.11 时代 gccbin libc 里的 BSD 式 getopt；lib-0.12 换成了 GNU getopt，会把选项串开头的 `-` 当成 RETURN_IN_ORDER，所以配上 4.3BSD-Reno 的 getopt.c（4.12，1990-06-01，取自 unix-history-repo 的 `BSD-4_3_Reno` 分支）。
+- **gawk 2.11**：0.12 root 盘没有 awk。`Linux-0.12/binaries/usr.bin/gawk` 是当年单独发布的 2.11。很多脚本和测试程序要用 awk，所以加进来；它不进内存根盘。
+  - 源码只在 comp.sources.unix 第 22 卷（16 个 shar 分卷）里找到，Patch1（v22i107）只是打包说明。mkrt.sh 用 python 解析分卷，不执行 shar。
+  - Linux 移植补丁是 oldlinux `Linux-0.11/ports/gawk-diffs`（1991-12-11），整理成 `gawk-2.11-linux.diff`。它的 Makefile 部分对不上原版，按它的意思手工重做：注掉 Sun 的 MISSING，加一段 Linux 的 MISSING，`-O` 不带 `-g`。
+  - 编出来的 text 段跟 `binaries/usr.bin/gawk` 一样大。
+  - `support/texinfo.tex.02` 比预期少 15 个字节，是传输中丢了控制字符，Patch1 里有说明，不影响编译。
+- **bash**：
+  - 现在流传的 0.12 root 盘上的 `/bin/sh`，跟 `bin-src/bash-1.12.tar.Z` 里 1992-03-01 的 bash 1.12 移植是同一个文件，所以这张盘是 1992 年 3 月以后更新过的，1992 年 1 月原版的 sh 已经找不到了。0.11 root 盘上的是 bash 1.05。
+  - 能找到的源码：1.05、1.11（oldlinux `bin/old`）；1.08（从 Atari 移植包还原）；1.10（Net Gems，ChangeLog 到 1991-10-03）；1.12 原版（Yggdrasil 0.98.3，文件日期到 1992-01-26，晚于 0.12）。
+  - 0.12 发布于 1992 年 1 月，1.11 那时才出来没几天，所以选当时更可能的 1.10，配上 bash-1.12.lx 的 Linux 改动：
+    - `general.c` 保留 1.10 原样，因为 lib-0.12 没有 `getdtablesize()`；
+    - cpp-Makefile 不用 `-traditional`，用 `-O` 和 `-s`；Linux 的 `TERMCAP_LIB` 留空，lib-0.12 自带 tgetent 等函数；
+    - `newversion.c` 要比较浮点数，gnulib 里没有 `__cmpsf2`，所以先用 `gcc -m80387` 编好 `newversion.aux`；
+    - 0.12 没有 awk，Makefile 里的 `SQUASH_BLANKS` 改用它注释里给的 `cat -s`；
+    - `builtins/psize.sh` 用 `sleep` 量管道大小，0.12 没有 sleep，借用第 2 阶段编出的那个。
+  - 编出来 250880 字节，跟流传的 1.12 版文件大小相同（a.out 按页对齐）。
+- **elvis 1.4**：0.12 root 盘的 `/bin/vi` 与 `Linux-0.12/binaries/usr.bin/vi.Z` 是同一个文件，字符串是 `ELVIS 1.4`，编译日期 1992-01-15。用 `Makefile.mix` 里的 System-V 设置重编，三个段的大小完全一样，不同的只有编译日期和 libc 的错误信息表。linux-activists 1992-01-16 的 "VI for Linux" 讨论里说，elvis 不用补丁就能编过。
+- **file**：oldlinux `Linux-0.12/sources/usr.bin/file.tar.Z` 名字放在 sources 下，其实只有二进制和 magic，没有源码。
+  - 二进制里的版本串（file.c 1.14、apprentice.c 1.8、fsmagic.c 1.8、softmagic.c 1.7）与 comp.sources.unix v13i027–028 一致。oldlinux 的 file-1.25 其实是 file Release 3.5，晚得多，没用。
+  - 重编出来的 a.out 头和代码都跟原版相同，只有数据地址错开 4 个字节，来自 libc。改动有三处：
+    - `fsmagic.c` 一个被跳过的 `#ifndef` 块里有 `` `major' ``，gcc 1.40 的 cpp 会因为单引号报错；
+    - Makefile 的链接写死了 `cc`，改为 `$(CC)`；strtok、strchr 在 libc 里已有，按 Makefile 的说明从本地源文件列表里去掉；
+    - 原帖 `magdir/xenix` 第一行丢了换行，补上。
+  - 0.12 原包的 magic 多了几条：两条 bash 脚本、一条 bison 生成的 C 源码、`#/etc/magic` 文件头，应该是当年做 Linux 移植的人加的。这里的 magic 只由源码 `magdir/` 拼成；那几条以后加到硬盘系统上。
+- **内核**：历史仓库 tag `0.12` 的原版源码，只改了 Makefile 的 `RAMDISK`、`ROOT_DEV`、`SWAP_DEV` 三行，以及键盘布局（原版默认芬兰布局，改成 `KBD_US`）。
 
 ### 生成软盘
 
@@ -165,20 +229,10 @@ sh /usr/src/rt/rt.sh bootdisk --apply
 ### 发现和坑
 
 - **lib-0.12 的 fread 读到文件尾时不设 EOF 标志**：大块读取直接走 `read()` 的那条分支，`read` 返回 0 时没有设 `_IOEOF`。用 `feof()` 判断结束的程序会死循环，textutils 的 sort 就是这样。
-  - 官方 libc-0.12.a 也有这个 bug。
-  - 修复早就有：同目录的 `lib.patch.Z`，是 Kai Uwe Rommel 1991-10-03 发在 comp.os.minix 上的补丁，1992-01-16 被转到 linux-activists。它的第一处改动 lib-0.12 里已经有了，只缺第二处 `if (red == 0) SETFLAG(fp, _IOEOF);`。
+  - 修复来源见上面“逐个说明”的 libc。
 - **fdisk 0.91 的提示总要等输入以后才显示**：libc-0.12 在读 stdin 之前不会刷新 stdout。`read_char` 里改成 `fputs(mesg, stdout), fflush(stdout);`，跟 [0.95](../../0.95/) 的修法相同。
   - 它的另一个 bug（拿扇区数跟 65535 比，误报 "Linux cannot currently use N sectors"）不影响使用，没有修。
 - **fdisk 0.91 需要 `HDIO_REQ` 和 `struct hd_geometry`**：按它自带的 `ioctl.patch` 补进一份本地 `linux/hdreg.h`。0.12 内核没有这个 ioctl，所以 fdisk 会提示 "unable to get disk geometry"，属于正常现象。
-- **compress 的版本**：0.11 root 盘（`images/rootimage-0.11-20040305`）里的 compress 是 `compress,v 4.3 88/12/26 don`。
-  - 这张盘是 2004 年拼起来的，compress、mount、mkfs 等文件的日期都是 2004 年，0.11 和 0.12 的原始二进制集里都没有 compress。
-  - 0.12 的 root 盘上根本没有 compress、tar、mount、mkfs、fdisk。
-  - 4.3d 是 Gloistein 这条线的最后一版，当年没在 Usenet 发过，只在 FTP 和 CompuServe 上流传。它跟 88/12/26 那一版的用法和提示完全一样，只有 `-V` 的版本输出不同。
-  - 4.3BSD 自带的 compress 是另一条线（4.0 加 Berkeley 修改，版本 5.9），跟它无关。
-- **0.11 root 盘上的 mount、umount、mkfs、mknod，跟用 system-0.12 源码编出来的程序代码逐条指令一致**，不同的只是链接进来的 libc。mkfs 和 mknod 改用旧的 gccbin libc 链接后，整个文件只差 2 个字节。
-- **fileutils 2.x 和 3.1**：0.12 原版 root 盘上的 ls、cp、cat 等其实是 fileutils 2.x。
-  - 证据：没有 version.o；touch 链接的是 posixtime.o；文本工具也还在包里。
-  - 2.x 的源码没找到。这里改用 0.12 发布时已经出了的 fileutils 3.1，文本工具从 textutils 1.1 编。
 - **`-D_POSIX_SOURCE`**：原版 `ls -s` 按 512 字节一块计数，说明当年编译时定义了 `_POSIX_SOURCE`。不定义的话，fileutils 会缺 `NINDIR`，textutils 会缺 `BSIZE`。
 - **生成的 Makefile 要去掉 `-g`**：0.12 没有 `libg.a`。
 - **textutils 的 `lib/regex.c` 不能加 `-O`**：gcc 1.40 会报 "insn not recognizable" 后退出。
@@ -188,27 +242,9 @@ sh /usr/src/rt/rt.sh bootdisk --apply
   - `testpad` 要在当前目录运行，所以 PATH 里要有 `.`。
 - **minix v1 的文件名最长 14 个字符，超出的部分会被悄悄截掉**。所以软盘上的文件名都缩短了，比如 `fu-3.1.tar.Z`、`sys-0.12.tar.Z`。
 - **0.12 没有 `/dev/zero`**。
-- **0.12 没有 awk**，sed 有。gawk 2.11 当年已经有人移植到 Linux（`Linux-0.11/ports/gawk-diffs`），这里把它加进来。
-  - gawk 2.11 的源码只在 comp.sources.unix 第 22 卷（16 个 shar 分卷）里找到。mkrt.sh 用 python 解析分卷，不执行 shar。
-  - `support/texinfo.tex.02` 比预期少 15 个字节，是传输中丢了控制字符，Patch1 里有说明，不影响编译。
-  - gawk-diffs 里 Makefile 的部分对不上原版，所以按它的意思手工重做：注掉 Sun 的 MISSING，加一段 Linux 的 MISSING，`-O` 不带 `-g`。
 - **shellutils 1.5 的 logname 和 test 编不过**：logname 要 `getlogin()`，lib-0.12 没有；test.c 跟 unistd.h 冲突。内存根盘只需要 basename 和 sleep，所以用 `make -k`。
 - **grep 1.5 的 dfa.h 有两处 `typedef int size_t;`**，跟 `<string.h>` 里的 unsigned 定义冲突。用 `-traditional` 会让 string.h 编不过，所以直接删掉这两行。
 - **uniq 要 BSD 的 getopt**：它的选项串是 `-cdu123456789`，lib-0.12 的 GNU getopt 会把开头的 `-` 当成 RETURN_IN_ORDER。改为跟 4.3BSD-Reno 的 getopt.c 一起编，另加 `-Dindex=strchr -Drindex=strrchr`。
-- **update 找不到源码**：0.01 到 0.12 的 `/bin/update` 是同一个文件（md5 `7a59d491…`）。程序很简单：忽略 SIGTERM、SIGINT，关掉 0–19 号文件描述符，切到 `/`，然后每 30 秒 `sync()` 一次。按反汇编写回 C 后，用 gcc 1.40 -O 编出来的 0x88 字节代码，除了 11 个 call 的偏移，跟原版逐字节相同。
-
-- **bash 的版本**：现在流传的 0.12 root 盘（`images/rootimage-0.12.Z`）上的 `/bin/sh`，跟 `bin-src/bash-1.12.tar.Z` 里 1992-03-01 的 bash 1.12 移植是同一个文件，1992 年 1 月原版的 sh 已经找不到了。0.11 root 盘上的是 bash 1.05。这里用当时更可能的 1.10（Net Gems 1991），配上 bash-1.12.lx 的 Linux 改动：
-  - `general.c` 保留 1.10 原样，因为 lib-0.12 没有 `getdtablesize()`；
-  - cpp-Makefile 里 Linux 的 `TERMCAP_LIB` 留空，lib-0.12 自带 tgetent 等函数；
-  - `newversion.c` 要比较浮点数，gnulib 里没有 `__cmpsf2`，所以先用 `gcc -m80387` 编好 `newversion.aux`；
-  - 0.12 没有 awk，Makefile 里的 `SQUASH_BLANKS` 改用它注释里给的 `cat -s`；
-  - `builtins/psize.sh` 用 `sleep` 量管道大小，0.12 没有 sleep，借用第 2 阶段编出的那个。
-- **elvis 1.4 就是 0.12 的 vi**：0.12 root 盘的 `/bin/vi` 与 `Linux-0.12/binaries/usr.bin/vi.Z` 是同一个文件，字符串是 `ELVIS 1.4`，编译日期 1992-01-15。重编出来的跟它三个段的大小完全一样，不同的只有编译日期和 libc 的错误信息表。linux-activists 1992-01-16 的 "VI for Linux" 讨论里说，elvis 不用补丁就能编过。
-- **0.12 的 file 就是 comp.sources.unix v13 发布的那一版**：oldlinux `Linux-0.12/sources/usr.bin/file.tar.Z` 名字放在 sources 下，其实只有二进制和 magic，没有源码。二进制里的版本串（file.c 1.14、apprentice.c 1.8、fsmagic.c 1.8、softmagic.c 1.7）与 v13i027–028 一致。重编出来的 a.out 头和代码都跟原版相同，只有数据地址错开 4 个字节，来自 libc。改动有三处：
-  - `fsmagic.c` 一个被跳过的 `#ifndef` 块里有 `` `major' ``，gcc 1.40 的 cpp 会因为单引号报错；
-  - Makefile 的链接写死了 `cc`，改为 `$(CC)`；strtok、strchr 在 libc 里已有，按 Makefile 的说明从本地源文件列表里去掉；
-  - 原帖 `magdir/xenix` 第一行丢了换行，补上。
-- **0.12 原包的 magic 多了几条**：两条 bash 脚本、一条 bison 生成的 C 源码、`#/etc/magic` 文件头，应该是当年做 Linux 移植的人加的。这里的 magic 只由源码 `magdir/` 拼成。
 - **bash 1.10 和 1.12 的算术展开里都不认 `$变量`**：`$((i*2))` 可以，`$(($i*2))`、`$(( $1 * 2 ))` 会报语法错误。0.12 原版的 sh 也一样。
 - **0.12 内存盘的大小**：内存盘大小由 Makefile 的 `RAMDISK`（单位 KB）决定。启动时 `rd_load()` 从根设备的第 256 块读 minix 镜像，要求根设备是软盘（主设备号 2），读完后把根设备改成 0x0101。1.44M 盘去掉前 256 块，最多放 1184 块。
   - 扣掉 minix 的超级块、位图和 inode 表，再扣掉每个超过 7K 的文件的间接块，最初的程序清单超出了约 35 块。
@@ -251,38 +287,102 @@ Host needs:
 - `mkfs.minix`/`fsck.minix` (util-linux)
 - `sudo mount -t minix -o loop`, which needs minix fs in the kernel
 
-### Sources
+### Sources and version research
 
-| Program | Version | Source |
-|---|---|---|
-| libc | lib-0.12 (Linus) | oldlinux `libs/libc/libc-0.1x/lib-0.12.tar.Z`, plus the fread fix from `lib.patch.Z` (below) |
-| headers | 0.12 | `include/` of history tag `0.12`; `limits.h`, `grp.h` from `include-0.11.tar.Z` brought in line with 0.12; a `memory.h` stub |
-| fileutils | 3.1 | Net Gems 1991 CD `gnu/fileutils-3.1.tar.Z` |
-| textutils | 1.1 | Net Gems 1991 CD `gnu/textutils-1.1.tar.Z` (md5 `a72b8ba633be07b6c778cb242facee62`) |
-| tar | GNU 1.10 | Net Gems 1991 CD `gnu/tar-1.10.tar.Z` |
-| compress | 4.3d (Don Gloistein, 1990-01-18) | Walnut Creek Source Code CD-ROM (March 1992, [archive.org CDROM_March92](https://archive.org/details/CDROM_March92)) `MSDOS/COMPRESS/COMP430S.ZIP` |
-| fdisk | 0.91 (Owen LeBlanc, 1992-04) | oldlinux `bin-src/fdisk-0.91.tar.Z` |
-| mkfs, mknod, mkswap, fsck | 0.12 (Linus) | oldlinux `bin-src/system-0.12.tar.Z` |
-| mount, umount | 0.12 (Linus) | oldlinux `bin-src/mount.c.Z`, `umount.c.Z` |
-| sync | — | `sync.c` written here, it just calls `sync()` |
-| basename, sleep | shellutils 1.5 | Net Gems 1991 CD `gnu/shellutils-1.5.tar.Z` |
-| grep, egrep | GNU grep 1.5 | oldlinux `bin-src/grep-1.5.tar.Z` |
-| sed | GNU sed 1.08 | Net Gems 1991 CD `gnu/sed-1.08.tar.Z` |
-| stty | 0.1 (Foard) | oldlinux `bin-src/stty.tar.Z` |
-| uniq | 4.3BSD-Reno 5.2 | oldlinux `bin-src/uniq.src.tar.Z`, with `getopt.c` from here |
-| update | — | `update.c` here, reconstructed from 0.12's `/bin/update` (below) |
-| bash | 1.10 | Net Gems 1991 CD `gnu/bash-1.10.tar.Z`, plus `bash-1.10-linux.diff` from here |
-| elvis (vi) | 1.4 (Steve Kirkendall, 1990-12) | Net Gems 1991 CD `gnu/elvis-1.4.tar.Z`, with the System-V settings of its `Makefile.mix` |
-| file | Ian Darwin 1.x (file.c 1.14, 1988) | Net Gems 1991 CD `usenet/comp.sources.unix/volume13/v13i027`–`v13i028` |
-| gawk | 2.11 | Net Gems 1991 CD `usenet/comp.sources.unix/volume22/v22i087`–`v22i102`, plus `gawk-2.11-linux.diff` made from oldlinux `Linux-0.11/ports/gawk-diffs` (1991-12-11) |
-| kernel | 0.12 | history tag `0.12`, with only the Makefile and keyboard layout changed (below) |
+**What counts as "the original"**:
+- the 0.12 root floppy in circulation, oldlinux `Linux-0.12/images/rootimage-0.12.Z`;
+- the binaries released separately at the time, under `Linux-0.12/binaries/`;
+- for programs the 0.12 root lacks, the 0.11 root `images/rootimage-0.11-20040305`. That image was put together in 2004, so it is only a hint.
 
-Some build helpers have not been rebuilt from source yet:
+**How versions were identified**: by the version strings, RCS idents and a.out segment sizes in the binaries, compared with what the candidate source builds to on 0.12. The tsx-11 listing of 1992-01-17 shows that only the Linux-specific sources were published with 0.12 (system-0.12, mount, umount, stty, df, libc). The GNU tools were stock builds, so finding the stock source of the same version is enough.
+
+**How sources were chosen**:
+1. the same version when its source exists;
+2. otherwise the nearest version that already existed when 0.12 came out (January 1992);
+3. with no source at all, a reconstruction from the disassembly.
+
+#### Summary
+
+| Program | Original 0.12 | Used here | Match | Source |
+|---|---|---|---|---|
+| libc | libc-0.12.a | lib-0.12 + fread fix | same version | oldlinux `libs/libc/libc-0.1x/lib-0.12.tar.Z`, `lib.patch.Z` |
+| headers | 0.12 kernel include | the same, plus 3 files | same version | history tag `0.12`; oldlinux `libs/libc/libc-0.1x/include-0.11.tar.Z` |
+| ls, cp, mv, rm, ... | fileutils 2.x | fileutils 3.1 | original source lost; latest release at 0.12 time | Net Gems 1991 `gnu/fileutils-3.1.tar.Z` |
+| cat, head, cut, ... | bundled with fileutils 2.x | textutils 1.1 | as above | Net Gems 1991 `gnu/textutils-1.1.tar.Z` (md5 `a72b8ba633be07b6c778cb242facee62`) |
+| tar | none on 0.12; GNU tar 1.10 on the 0.11 root | GNU tar 1.10 | same version | Net Gems 1991 `gnu/tar-1.10.tar.Z` |
+| compress | none on 0.12; 4.3 (88/12/26) on the 0.11 root | 4.3d (90/01/18) | same line, nearest version with source | Walnut Creek Source Code CD-ROM (March 1992, [archive.org CDROM_March92](https://archive.org/details/CDROM_March92)) `MSDOS/COMPRESS/COMP430S.ZIP` |
+| fdisk | no fdisk that can partition | 0.91 (1992-04) | later than 0.12; the earliest that partitions | oldlinux `bin-src/fdisk-0.91.tar.Z` |
+| mkfs, mknod, mkswap, fsck | system-0.12 | the same | same version | oldlinux `bin-src/system-0.12.tar.Z` |
+| mount, umount | 0.12 | the same | same version | oldlinux `bin-src/mount.c.Z`, `umount.c.Z` |
+| sync | none | written here | — | `sync.c` generated by mkrt.sh |
+| update | binary only | reconstructed from the disassembly | code byte-identical | `update.c` here |
+| basename, sleep, date | shellutils 1.5 | the same | same version | Net Gems 1991 `gnu/shellutils-1.5.tar.Z` |
+| grep, egrep | GNU grep 1.5 | the same | same version | oldlinux `bin-src/grep-1.5.tar.Z` |
+| sed | GNU sed 1.08 | the same | same version, same size | Net Gems 1991 `gnu/sed-1.08.tar.Z` |
+| stty | 0.1 (Foard) | the same | same version | oldlinux `bin-src/stty.tar.Z` |
+| uniq | 4.3BSD-Reno uniq.c 5.2 | the same | same version | oldlinux `bin-src/uniq.src.tar.Z`, with `getopt.c` from here |
+| gawk | not on the root; `binaries/usr.bin/gawk` is 2.11 | 2.11 + Linux port | same version, same text size | Net Gems 1991 `usenet/comp.sources.unix/volume22/v22i087`–`v22i102`; oldlinux `Linux-0.11/ports/gawk-diffs` |
+| sh | the January 1992 original is lost | bash 1.10 + the Linux changes of bash-1.12.lx | best guess | Net Gems 1991 `gnu/bash-1.10.tar.Z`; `bash-1.10-linux.diff` here |
+| vi | elvis 1.4 | the same | same version, same three segment sizes | Net Gems 1991 `gnu/elvis-1.4.tar.Z` |
+| file | Ian Darwin file.c 1.14 | the same | same code | Net Gems 1991 `usenet/comp.sources.unix/volume13/v13i027`–`v13i028` |
+| kernel | 0.12 | the same, configuration only | same version | history tag `0.12` |
+| `/etc/termcap`, `/etc/rc` | data files on the root | used as they are | same | `/etc/termcap` of the HD system (installed from the 0.12 root); rc written by mkrt.sh after the original |
+
+The full Net Gems 1991 CD is on [discmaster](http://discmaster.textfiles.com/) ("Net Gems: The Best of 1991", files dated 1991-12-18). The compress 4.3d lead came from the [ncompress history page](https://vapier.github.io/ncompress/).
+
+Some build helpers have not been rebuilt from source yet. They are only used while building and are not on the RAM root:
 - `tr` (`Linux-0.12/binaries/usr.bin/tr.Z`)
-- bison 1.14 (`compilers/bison.tar.Z`)
+- bison 1.14 (`Linux-0.12/binaries/compilers/bison.tar.Z`)
 - a home-made `/bin/echo`: 0.12's echo is only a bash builtin, and make runs simple commands without a shell.
 
-The full Net Gems 1991 CD is on [discmaster](http://discmaster.textfiles.com/) ("Net Gems: The Best of 1991"). The compress 4.3d lead came from the [ncompress history page](https://vapier.github.io/ncompress/).
+#### Program by program
+
+- **libc**: `lib-0.12.tar.Z` is Linus's 0.12 libc source (files dated 1991-08 to 1992-01) and matches the official `libc-0.12.a` (see Results).
+  - One fread fix is added. Without it textutils sort loops forever at end of file; the official libc-0.12.a has the same bug.
+  - The fix is from the time: `lib.patch.Z` in the same directory, posted by Kai Uwe Rommel to comp.os.minix on 1991-10-03 and reposted to linux-activists on 1992-01-16. lib-0.12 already has its first hunk; only `if (red == 0) SETFLAG(fp, _IOEOF);` is missing.
+- **Headers**: the 0.12 kernel's `include/`. `limits.h` and `grp.h`, which the kernel lacks, come from `include-0.11.tar.Z` (what the HD system's `/usr/include` was installed from), brought in line with 0.12: `NGROUPS_MAX` is the kernel's 32, and the `setgroups` prototype matches unistd.h. `memory.h` is a stub that textutils includes when `STDC_HEADERS` is set.
+- **fileutils 3.1 and textutils 1.1**: the stock 0.12 root's ls, cp, cat and so on are fileutils 2.x.
+  - Evidence: no version.o; touch links posixtime.o (posixtm.o in 3.1); cat, cut, head, tail, paste and cmp are still in the package, though they moved to textutils in July 1991.
+  - The originals were built with gcc 1.x and libc-0.12: they carry the `gcc_compiled.` marker, and the library functions in du are byte-identical to lib-0.12.
+  - No 2.x source was found anywhere (discmaster, ftp.gnu.org/old-gnu, Net Gems, the Atari GNU ports). fileutils 3.1, the latest release when 0.12 came out, is used instead, with textutils 1.1 for the text tools that moved out. The 3.1 build has the same page-rounded text and data sizes as the original. textutils 1.0 was not found either.
+- **tar**: the 0.12 root has no tar. The one on the 0.11 root is GNU tar 1.10, defaulting to stdin/stdout and built with USG, getdate and rtape_lib. The tar-1.10.tar.Z on tsx-11 is truncated; the Net Gems one is complete. The build is 149151 bytes against the original's 149127, and the original tar reads its archives.
+- **compress**: the compress on the 0.11 root is `compress,v 4.3 88/12/26 don`.
+  - That image was put together in 2004; its compress, mount, mkfs and some others are dated 2004. Neither the original 0.11 nor the 0.12 binary sets have a compress, and the 0.12 root has no compress, tar, mount, mkfs or fdisk at all.
+  - No source of 88/12/26 was found. 4.3d is the last of Don Gloistein's line. It was never posted to Usenet, only spread through FTP and CompuServe. Its usage and messages match 88/12/26; only the `-V` output differs (changed in October 1989). It also predates 0.12.
+  - Other candidates: Net Gems `usenet/compress.tar` is 4.0; 4.3BSD's compress is a separate line (4.0 plus Berkeley changes, version 5.9); Nulib embeds only the 4.3 core, not the program.
+- **fdisk**: the `fdisk.c` in system-0.12 only lists the partition table. 0.91 (Owen LeBlanc, 1992-04) is later than 0.12, but it is the earliest fdisk found that can partition, and the HD install floppy install.flp already uses its binary. Its `ioctl.patch` adds `HDIO_REQ` to the kernel; only the header part is taken here, the kernel is not changed.
+- **mkfs, mknod, mkswap, fsck, mount, umount**: the Linux-specific sources released with 0.12. The 0.11 root's mount, umount, mkfs and mknod have instruction-identical code to builds from these sources; only the linked libc differs. Linking mkfs and mknod against the old gccbin libc leaves a 2-byte difference.
+- **sync**: neither the 0.11 nor the 0.12 root has one. The installer needs it to flush the buffers before rebooting, so a program that just calls `sync()` is written here.
+- **update**: no source. `/bin/update` is the same file from 0.01 through 0.12 (md5 `7a59d491…`). It ignores SIGTERM and SIGINT, closes fds 0–19, changes to `/` and calls `sync()` every 30 seconds. Rewritten in C from the disassembly and built with gcc 1.40 -O, its 0x88 code bytes match the original except for 11 call offsets. Minix 1.5's update.c works the same way but is different code.
+- **shellutils 1.5**: the 0.12 root's basename says `GNU shellutils version 1.5`, and the Net Gems 1.5 (ChangeLog up to 1991-12-12) is that release. sleep and date are not on the root; the bash and elvis builds need them, and they are in the same package.
+- **grep 1.5**: the root's grep says `GNU e?grep, version 1.5`; its source is in oldlinux `bin-src`.
+- **sed 1.08**: the root's sed says `GNU sed version 1.08`. The rebuild has the same size, 75573 bytes.
+- **stty 0.1**: Foard's Linux-specific program, released with 0.12. `stty.tar.Z` also holds the original binary, kept as `stty.orig`.
+- **uniq**: the root's uniq is 4.3BSD-Reno `uniq.c 5.2 (Berkeley) 6/1/90`; its source is in oldlinux `bin-src`. The original was linked with the BSD-style getopt of the 0.11-era gccbin libc. lib-0.12 has GNU getopt, which takes the leading `-` of the option string as RETURN_IN_ORDER, so it is built with the 4.3BSD-Reno getopt.c (4.12, 1990-06-01, from the `BSD-4_3_Reno` branch of unix-history-repo).
+- **gawk 2.11**: the 0.12 root has no awk. `Linux-0.12/binaries/usr.bin/gawk` is the 2.11 released separately at the time. Many scripts and tests want awk, so it is added; it is not on the RAM root.
+  - The only source found is comp.sources.unix volume 22 (16 shar parts); Patch1 (v22i107) is only packing notes. mkrt.sh parses the parts with python instead of running the shar.
+  - The Linux port is oldlinux `Linux-0.11/ports/gawk-diffs` (1991-12-11), kept here as `gawk-2.11-linux.diff`. Its Makefile hunks do not fit the posted Makefile, so they were redone by hand to the same effect: Sun MISSING commented out, a Linux MISSING block, `-O` without `-g`.
+  - The text segment is the same size as `binaries/usr.bin/gawk`.
+  - `support/texinfo.tex.02` is 15 bytes short: control characters lost in transit, as Patch1 notes. The build does not need it.
+- **bash**:
+  - The `/bin/sh` on the 0.12 root in circulation is the same file as the 1992-03-01 bash 1.12 port in `bin-src/bash-1.12.tar.Z`, so that image was updated after March 1992 and the January 1992 original is lost. The 0.11 root has bash 1.05.
+  - Sources found: 1.05 and 1.11 (oldlinux `bin/old`); 1.08 (restored from the Atari port); 1.10 (Net Gems, ChangeLog up to 1991-10-03); pristine 1.12 (Yggdrasil 0.98.3, files up to 1992-01-26, after 0.12).
+  - 0.12 came out in January 1992, only days after 1.11, so the more likely 1.10 is used, with the Linux changes of bash-1.12.lx:
+    - `general.c` stays as in 1.10, since lib-0.12 has no `getdtablesize()`;
+    - cpp-Makefile builds without `-traditional`, with `-O` and `-s`; Linux's `TERMCAP_LIB` is empty, because lib-0.12 has tgetent and friends;
+    - `newversion.c` compares floats and gnulib lacks `__cmpsf2`, so `newversion.aux` is built first with `gcc -m80387`;
+    - 0.12 has no awk, so `SQUASH_BLANKS` is the `cat -s` the Makefile itself suggests;
+    - `builtins/psize.sh` measures the pipe size with `sleep`, which 0.12 lacks; the phase 2 one is used.
+  - The build is 250880 bytes, the same file size as the 1.12 in circulation (a.out is page-aligned).
+- **elvis 1.4**: the 0.12 root's `/bin/vi` is the same file as `Linux-0.12/binaries/usr.bin/vi.Z`, with the string `ELVIS 1.4` and a compile date of 1992-01-15. Rebuilt with the System-V settings of `Makefile.mix`, it has the same three segment sizes; only the compile date and libc's error-message table differ. The "VI for Linux" thread on linux-activists (1992-01-16) says elvis built without patches.
+- **file**: oldlinux `Linux-0.12/sources/usr.bin/file.tar.Z` sits under sources but holds only the binary and magic.
+  - The binary's version strings (file.c 1.14, apprentice.c 1.8, fsmagic.c 1.8, softmagic.c 1.7) match comp.sources.unix v13i027–028. oldlinux's file-1.25 is in fact file Release 3.5, much later, and is not used.
+  - The rebuild has the same a.out header and code; only the data addresses shift by 4 bytes, from libc. Three changes:
+    - a skipped `#ifndef` block in `fsmagic.c` contains `` `major' ``, and gcc 1.40's cpp fails on the apostrophe;
+    - the Makefile links with a hard-coded `cc`, now `$(CC)`; strtok and strchr are in libc, so they are dropped from the local sources, as the Makefile says;
+    - the posting lost the newline after the first line of `magdir/xenix`.
+  - 0.12's magic has a few extra entries: two for bash scripts, one for bison output, and a `#/etc/magic` header, probably added by whoever ported it. The magic here is built from `magdir/` only; those entries will be added on the HD system later.
+- **Kernel**: the stock source of history tag `0.12`. Only three Makefile lines (`RAMDISK`, `ROOT_DEV`, `SWAP_DEV`) and the keyboard layout (Finnish by default, now `KBD_US`) are changed.
 
 ### Building the floppies
 
@@ -392,20 +492,10 @@ The RAM root holds only what an installation needs. It is an installer, not a li
 ### Findings and pitfalls
 
 - **lib-0.12's fread never sets EOF**: its direct-`read()` path does not set `_IOEOF` when `read` returns 0. Programs that loop until `feof()` hang; textutils sort does.
-  - The official libc-0.12.a has the same bug.
-  - The fix is `lib.patch.Z` in the same directory: Kai Uwe Rommel, comp.os.minix, 1991-10-03, reposted to linux-activists on 1992-01-16. lib-0.12 already has its first hunk; only `if (red == 0) SETFLAG(fp, _IOEOF);` is missing.
+  - Where the fix comes from: see libc under "Program by program" above.
 - **fdisk 0.91 printed its prompts only after the answer**: libc-0.12 does not flush stdout before reading stdin. `read_char` now does `fputs(mesg, stdout), fflush(stdout);`, the same fix as in [0.95](../../0.95/).
   - Its other bug, comparing the sector count with 65535 and warning "Linux cannot currently use N sectors", is harmless and left alone.
 - **fdisk 0.91 needs `HDIO_REQ` and `struct hd_geometry`**: these come from its own `ioctl.patch`, in a local `linux/hdreg.h`. The 0.12 kernel lacks that ioctl, so fdisk reports "unable to get disk geometry"; this is expected.
-- **compress version**: the compress on the 0.11 root image (`images/rootimage-0.11-20040305`) is `compress,v 4.3 88/12/26 don`.
-  - That image was put together in 2004; its compress, mount, mkfs and some others are dated 2004. Neither the original 0.11 nor the 0.12 binary sets have a compress.
-  - The 0.12 root has no compress, tar, mount, mkfs or fdisk at all.
-  - 4.3d is the last of Gloistein's line. It was never posted to Usenet, only spread through FTP and CompuServe. Its usage and messages match 88/12/26; only the `-V` output differs.
-  - 4.3BSD's compress is a separate line (4.0 plus Berkeley changes, version 5.9).
-- **The 0.11 root's mount, umount, mkfs and mknod have instruction-identical code to builds from system-0.12**: only the linked libc differs. Linking mkfs and mknod against the old gccbin libc leaves a 2-byte difference.
-- **fileutils 2.x and 3.1**: the stock 0.12 root's ls, cp, cat and so on are fileutils 2.x.
-  - Evidence: no version.o, touch links posixtime.o, and the text tools are still bundled.
-  - No 2.x source was found. fileutils 3.1, current when 0.12 came out, is used instead, and the text tools are built from textutils 1.1.
 - **`-D_POSIX_SOURCE`**: the original `ls -s` counts 512-byte blocks, which means `_POSIX_SOURCE` was defined. Without it fileutils misses `NINDIR` and textutils misses `BSIZE`.
 - **The generated Makefiles must drop `-g`**: 0.12 has no `libg.a`.
 - **textutils `lib/regex.c` must be built without `-O`**: gcc 1.40 dies with "insn not recognizable".
@@ -415,27 +505,9 @@ The RAM root holds only what an installation needs. It is an installer, not a li
   - `testpad` runs from the build directory, so `.` must be in PATH.
 - **minix v1 names longer than 14 characters are silently truncated**, hence the short floppy names such as `fu-3.1.tar.Z` and `sys-0.12.tar.Z`.
 - **0.12 has no `/dev/zero`**.
-- **0.12 has no awk** (it does have sed). gawk 2.11 had already been ported to Linux (`Linux-0.11/ports/gawk-diffs`), so it is added here.
-  - The only gawk 2.11 source found is comp.sources.unix volume 22 (16 shar parts). mkrt.sh parses the parts with python instead of running the shar.
-  - `support/texinfo.tex.02` is 15 bytes short: control characters lost in transit, as Patch1 notes. The build does not need it.
-  - The Makefile hunks of gawk-diffs do not fit the posted Makefile, so they were redone by hand to the same effect: Sun MISSING commented out, a Linux MISSING block, `-O` without `-g`.
 - **shellutils 1.5 logname and test do not build**: logname needs `getlogin()`, missing from lib-0.12, and test.c clashes with unistd.h. The RAM root only needs basename and sleep, so `make -k` is used.
 - **grep 1.5's dfa.h has two `typedef int size_t;`**, clashing with the unsigned one in `<string.h>`. `-traditional` breaks string.h, so the two lines are removed.
 - **uniq needs a BSD getopt**: with its option string `-cdu123456789`, lib-0.12's GNU getopt takes the leading `-` as RETURN_IN_ORDER. It is built with the 4.3BSD-Reno getopt.c and `-Dindex=strchr -Drindex=strrchr`.
-- **No source for update**: `/bin/update` is the same file from 0.01 through 0.12 (md5 `7a59d491…`). It ignores SIGTERM and SIGINT, closes fds 0–19, changes to `/` and calls `sync()` every 30 seconds. Rewritten in C from the disassembly and built with gcc 1.40 -O, its 0x88 code bytes match the original except for 11 call offsets.
-
-- **bash version**: the `/bin/sh` on the 0.12 root image in circulation (`images/rootimage-0.12.Z`) is the same file as the 1992-03-01 bash 1.12 port in `bin-src/bash-1.12.tar.Z`; the January 1992 original is lost. The 0.11 root has bash 1.05. The more likely 1.10 (Net Gems 1991) is used here, with the Linux changes of bash-1.12.lx:
-  - `general.c` stays as in 1.10, since lib-0.12 has no `getdtablesize()`;
-  - Linux's `TERMCAP_LIB` in cpp-Makefile is empty, because lib-0.12 has tgetent and friends;
-  - `newversion.c` compares floats and gnulib lacks `__cmpsf2`, so `newversion.aux` is built first with `gcc -m80387`;
-  - 0.12 has no awk, so `SQUASH_BLANKS` is the `cat -s` the Makefile itself suggests;
-  - `builtins/psize.sh` measures the pipe size with `sleep`, which 0.12 lacks; the phase 2 one is used.
-- **elvis 1.4 is 0.12's vi**: the 0.12 root's `/bin/vi` is the same file as `Linux-0.12/binaries/usr.bin/vi.Z`, with the string `ELVIS 1.4` and a compile date of 1992-01-15. The rebuild has the same three segment sizes; only the compile date and libc's error-message table differ. The "VI for Linux" thread on linux-activists (1992-01-16) says elvis built without patches.
-- **0.12's file is the comp.sources.unix v13 posting**: oldlinux `Linux-0.12/sources/usr.bin/file.tar.Z` sits under sources but holds only the binary and magic. The binary's version strings (file.c 1.14, apprentice.c 1.8, fsmagic.c 1.8, softmagic.c 1.7) match v13i027–028. The rebuild has the same a.out header and code; only the data addresses shift by 4 bytes, from libc. Three changes:
-  - a skipped `#ifndef` block in `fsmagic.c` contains `` `major' ``, and gcc 1.40's cpp fails on the apostrophe;
-  - the Makefile links with a hard-coded `cc`, now `$(CC)`; strtok and strchr are in libc, so they are dropped from the local sources, as the Makefile says;
-  - the posting lost the newline after the first line of `magdir/xenix`.
-- **0.12's magic has a few extra entries**: two for bash scripts, one for bison output, and a `#/etc/magic` header, probably added by whoever ported it. The magic here is built from `magdir/` only.
 - **Arithmetic expansion in bash 1.10 and 1.12 does not take `$var`**: `$((i*2))` works, `$(($i*2))` and `$(( $1 * 2 ))` are syntax errors. The stock 0.12 sh behaves the same.
 - **0.12 RAM disk size**: it is set by `RAMDISK` (in KB) in the Makefile. At boot `rd_load()` reads a minix image from block 256 of the root device, which must be a floppy (major 2), and then sets the root device to 0x0101. A 1.44M floppy minus the first 256 blocks leaves at most 1184 blocks.
   - After the minix super block, bitmaps, inode table and the indirect block of every file over 7K, the first program list was about 35 blocks too big.
