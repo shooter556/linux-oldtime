@@ -8,9 +8,7 @@
 
 目标：做一张 boot 盘，启动后展开一个内存根盘，盘上放安装要用的全部工具。**盘上每个程序都要找得到源码，并且能在装好的 0.12 系统里用 gcc 1.40 编出来。** 这个目录记录逐个追查源码、在 0.12 上重新编译的过程。
 
-整个过程分 3 个阶段，每个阶段一张 minix 格式的软盘，最后再用一张空盘做 boot 盘：
-1. 先在主机上用 [l01run](../../tools/) 预跑一遍；
-2. 再到 86Box 里的 0.12 硬盘系统（[../](../) 装好的那套）上编译和验证。
+整个过程分 3 个阶段，每个阶段一张 minix 格式的软盘，最后再用一张空盘做 boot 盘。编译和验证都在 86Box 里的 0.12 硬盘系统（[../](../) 装好的那套）上进行。
 
 编出来的程序都放在 `/usr/src/rt` 下，不替换系统原有的命令（第 1 阶段的 `env` 步骤除外，见下）。
 
@@ -213,7 +211,7 @@ sh /usr/src/rt/rt.sh bootdisk --apply
 ### 验证结果（86Box）
 
 - **libc**：231 个成员里，只有 `_f_pow10.o`、`_f_tvc.o` 跟官方 libc-0.12.a 不同，其余逐字节一致。
-  - 这两个文件的差别是接近 1e307/1e308 的几个浮点常量。主机模拟器和 86Box 上的结果一样，所以不是模拟器的浮点问题，原因还没查清。
+  - 这两个文件的差别是接近 1e307/1e308 的几个浮点常量，原因还没查清。
   - 打上 fread 补丁后，`fread.o` 自然也不同了。
 - **fileutils、textutils、tar**：`ls -l`、`cat -n`、`head`、`sort`，以及 `tar cvf`/`tvf` 都正常。
 - **compress 4.3d**：
@@ -252,7 +250,7 @@ sh /usr/src/rt/rt.sh bootdisk --apply
 - **grep 1.5 没有 `-q`**，也没有 `-E`（egrep 是同一份 grep.c 加 `-DEGREP` 单独编出来的）。rt.sh 里的检查改用 `grep -c`。
 - **strip 提示 "cannot read string table size"**：bash 和 fdisk 链接时已经带了 `-s`，没有符号表。strip 只是提示一下，退出码仍是 0，不影响结果。
 - **`ROOT_DEV=FLOPPY`** 让 tools/build 往 Image 里写 0，bootsect 再按软盘每道的扇区数自己选根设备（1.44M 盘是 0x21c）。
-- **qemu 的软盘控制器跟 0.12 配合不了**：原版 boot + root 盘也会卡在读软盘上。主机预检改用 Bochs，最终验证在 86Box 上做。
+- **qemu 的软盘控制器跟 0.12 配合不了**：原版 boot + root 盘也会卡在读软盘上，所以验证都在 86Box 上做。
 
 ### 下一步
 
@@ -265,9 +263,7 @@ sh /usr/src/rt/rt.sh bootdisk --apply
 
 Goal: a boot floppy that expands a RAM root holding every tool the installation needs. **Every program on it must have locatable source and build with gcc 1.40 on the installed 0.12 system.** This directory records tracking down each source and rebuilding it on 0.12.
 
-The work is split into 3 phases, one minix floppy each, plus a blank floppy that becomes the boot floppy:
-1. Each phase is first pre-checked on the host with [l01run](../../tools/).
-2. It is then built and verified in 86Box on the 0.12 hard disk system installed by [../](../).
+The work is split into 3 phases, one minix floppy each, plus a blank floppy that becomes the boot floppy. Everything is built and verified in 86Box on the 0.12 hard disk system installed by [../](../).
 
 The results stay under `/usr/src/rt` and do not replace the installed commands (except for the phase 1 `env` step, below).
 
@@ -476,7 +472,7 @@ The RAM root holds only what an installation needs. It is an installer, not a li
 ### Results (86Box)
 
 - **libc**: of 231 members, only `_f_pow10.o` and `_f_tvc.o` differ from the official libc-0.12.a. The rest are byte-identical.
-  - The difference is in a few float constants near 1e307/1e308. The host emulator and 86Box give the same result, so it is not an emulation problem. The cause is still open.
+  - The difference is in a few float constants near 1e307/1e308. The cause is still open.
   - `fread.o` differs too once the fread patch is applied, as expected.
 - **fileutils, textutils, tar**: `ls -l`, `cat -n`, `head`, `sort` and `tar cvf`/`tvf` all work.
 - **compress 4.3d**:
@@ -515,7 +511,7 @@ The RAM root holds only what an installation needs. It is an installer, not a li
 - **grep 1.5 has no `-q`** and no `-E` (egrep is the same grep.c built with `-DEGREP`). rt.sh checks with `grep -c` instead.
 - **strip says "cannot read string table size"** for bash and fdisk: they were linked with `-s` and have no symbols. strip still exits 0, so nothing is wrong.
 - **`ROOT_DEV=FLOPPY`** makes tools/build write 0 into the Image, and bootsect then picks the floppy root from the sectors per track (0x21c for 1.44M).
-- **qemu's floppy controller does not work with 0.12**: even the stock boot and root floppies hang reading the floppy. Host checks used Bochs instead, and the final check was in 86Box.
+- **qemu's floppy controller does not work with 0.12**: even the stock boot and root floppies hang reading the floppy, so all checks were done in 86Box.
 
 ### Next
 
