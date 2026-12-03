@@ -20,7 +20,8 @@ usage() {
     echo "    shellutils 1.5, grep 1.5 (dfa.h without its size_t typedef), sed 1.08, stty 0.1,"
     echo "    uniq 5.2 (+ 4.3BSD-Reno getopt.c), update.c (reconstructed), gawk 2.11 (unpacked from"
     echo "    comp.sources.unix v22i087-102, + gawk-2.11-linux.diff); elvis 1.4 (+ elvis.mk, the"
-    echo "    System-V settings of its Makefile.mix), file 1.x (Ian Darwin, v13i027-028)."
+    echo "    System-V settings of its Makefile.mix), file 1.x (Ian Darwin, v13i027-028), poeigl 1.2"
+    echo "    (init, getty, login)."
     echo "  phase 3 (rt3.flp), bash and the boot floppy:"
     echo "    bash 1.10 with bash-1.10-linux.diff (the bash-1.12.lx changes) applied; the stock 0.12"
     echo "    kernel source (from -k) and the RAM root's /etc/rc, to build a boot floppy whose RAM"
@@ -212,8 +213,10 @@ part4() {
 }
 part5() {
     V=$NG/usenet/comp.sources.unix/volume13
-    need "$NG/gnu/elvis-1.4.tar.Z" "$V/v13i027.Z" "$V/v13i028.Z"
+    need "$NG/gnu/elvis-1.4.tar.Z" "$V/v13i027.Z" "$V/v13i028.Z" "$SRC/Linux-0.12/sources/sbin/poeigl-1.2.tar.Z"
     cp "$NG/gnu/elvis-1.4.tar.Z" "$R/el-1.4.tar.Z"
+    # poeigl 1.2 (Peter Orbaek, 1992-02-29): init, getty, login, who, last, write
+    cp "$SRC/Linux-0.12/sources/sbin/poeigl-1.2.tar.Z" "$R/poe-1.2.tar.Z"
     # Makefile.mix with its System-V group enabled; the termcap functions are in libc, gcc is the cc
     gzip -dc "$NG/gnu/elvis-1.4.tar.Z" | tar xOf - elvis-1.4/Makefile.mix |
         awk '/^#---- These settings are recommended for System-V/ { s = 1; n++; print; next } /^#----/ { s = 0 }

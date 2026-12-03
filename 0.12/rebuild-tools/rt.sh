@@ -1,7 +1,8 @@
 # Rebuild the root tools from source on Linux 0.12 (bash 1.12) with gcc 1.40.
 # rt1.flp (phase 1): libc-0.12, fileutils 3.1, textutils 1.1, tar 1.10;
 #                    compress 4.3d, fdisk 0.91, mkfs/mknod/mkswap/fsck, mount/umount, sync.
-# rt2.flp (phase 2): shellutils 1.5, grep 1.5, sed 1.08, stty, uniq, update, gawk 2.11; elvis 1.4, file.
+# rt2.flp (phase 2): shellutils 1.5, grep 1.5, sed 1.08, stty, uniq, update, gawk 2.11; elvis 1.4, file,
+#                    poeigl 1.2.
 # rt3.flp (phase 3): bash 1.10; boot floppy with a RAM root (0.12 kernel built with RAMDISK).
 # The floppy is a minix fs in drive B:  mount /dev/fd1 /mnt; sh /mnt/rt.sh env -n
 M=/mnt
@@ -30,6 +31,7 @@ usage() {
   echo "  gawk       make gawk-2.11 (Linux port already applied)"
   echo "  elvis      make elvis-1.4 with elvis.mk (System-V settings)"
   echo "  file       make file and magic in $DIR/file"
+  echo "  poeigl     make poeigl 1.2 (init, agetty, login, who, last, write, ...) in $DIR/poe-IGL"
   echo "rt3.flp steps (after phases 1 and 2):"
   echo "  bash       make bash-1.10 (bash-1.12.lx changes already applied)"
   echo "  kernel     build the stock 0.12 kernel in $DIR/linux-0.12 with RAMDISK=1184,"
@@ -219,7 +221,13 @@ elvis)
 file)
   untar file-1.tar.Z file
   run "make CC=gcc file magic"
-  echo "done: the programs are in $DIR/{shellutils-1.5/src,grep-1.5,sed-1.08,stty,uniq,update,gawk-2.11,elvis-1.4,file}"
+  echo "next: sh $M/rt.sh poeigl --apply"
+  ;;
+poeigl)
+  untar poe-1.2.tar.Z poe-IGL
+  # the 0.12 headers have no MAXPATHLEN; Le Blanc's MCC patch (1992-03-02) defines it as _POSIX_PATH_MAX
+  run "make 'CFLAGS=-O -I. -DMAXPATHLEN=255'"
+  echo "done: the programs are in $DIR/{shellutils-1.5/src,grep-1.5,sed-1.08,stty,uniq,update,gawk-2.11,elvis-1.4,file,poe-IGL}"
   ;;
 kernel)
   untar lx-0.12.tar.Z linux-0.12

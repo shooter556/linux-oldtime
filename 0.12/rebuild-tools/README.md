@@ -63,6 +63,7 @@
 | sh | 1992 年 1 月的原版已失传 | bash 1.10 + bash-1.12.lx 的 Linux 改动 | 推测的版本 | Net Gems 1991 `gnu/bash-1.10.tar.Z`；本目录 `bash-1.10-linux.diff` |
 | vi | elvis 1.4 | 同左 | 同版本，三个段大小相同 | Net Gems 1991 `gnu/elvis-1.4.tar.Z` |
 | file | Ian Darwin file.c 1.14 | 同左 | 代码相同 | Net Gems 1991 `usenet/comp.sources.unix/volume13/v13i027`–`v13i028` |
+| init、getty、login 等 | 原版 root 盘没有，开机由 `/etc/rc` 直接进 sh | poeigl 1.2 | 0.12 时期的版本，MCC 0.12+ 也用它 | oldlinux `Linux-0.12/sources/sbin/poeigl-1.2.tar.Z` |
 | 内核 | 0.12 | 同左，只改配置 | 同版本 | 历史仓库 tag `0.12` |
 | `/etc/termcap`、`/etc/rc` | root 盘上的数据文件 | 原样照用 | 相同 | 硬盘系统上的 `/etc/termcap`（装自 0.12 root 盘）；rc 由 mkrt.sh 按原版写出 |
 
@@ -117,6 +118,15 @@ Net Gems 1991 的完整光盘可以在 [discmaster](http://discmaster.textfiles.
     - Makefile 的链接写死了 `cc`，改为 `$(CC)`；strtok、strchr 在 libc 里已有，按 Makefile 的说明从本地源文件列表里去掉；
     - 原帖 `magdir/xenix` 第一行丢了换行，补上。
   - 0.12 原包的 magic 多了几条：两条 bash 脚本、一条 bison 生成的 C 源码、`#/etc/magic` 文件头，应该是当年做 Linux 移植的人加的。这里的 magic 只由源码 `magdir/` 拼成；那几条以后加到硬盘系统上。
+- **poeigl**：Peter Orbaek（丹麦 Aarhus 大学）为 Linux 移植整理的 init/getty/login 套件，名字取自 "poe" 加 init、getty、login 的首字母。
+  - 内容：simpleinit（他自己写的，读 `/etc/inittab`，比较像 System V 的 init）、agetty（W. Z. Venema 发在 comp.sources.misc 上的 getty）、login（BSD login，先由 Michael Glad 移植到 HP-UX）、UFC-crypt（Michael Glad 写的 crypt(3)），以及 who、last、write/wall、hostname、encrypt、users、mesg。
+  - 早期版本（据 linux-activists 的发布帖和包里的 README）：1.0 发布于 1992-02-15（digest52，`poeigl.tar.Z`）；1.1 于 02-19/20（digest59）；1.2 于 02-28/29（digest76）。1.0 和 1.1 都没留下来。1.2 在 oldlinux 的 `Linux-0.12/sources/sbin` 和 `bin-src` 里都有，两份相同。
+  - 后来的版本 oldlinux `bin-src` 里也有，按包内最新文件日期：1.6（1992-08）、1.7（1992-10）、1.9a（1993-01）、1.11（1993-02）、1.16b（1993-04）、1.20（1993-07）、1.21（1993-10）、1.25（1994-02）、1.27（1994-05）、1.29（1994-08）、1.32（1995-02）、1.35（1995-08）、1.39（1995-10）。
+  - Owen Le Blanc 1992-03-02 发了一份 1.2 的补丁（digest82，oldlinux `bin-src/poe-IGL.patch`），第二天（3 月 3 日）他说 MCC 0.12+ 打了 poe-igl，用的应该就是打了这份补丁的 1.2。
+  - 选 1.2 的理由：它是现存最早的版本，也是 0.12 时期（0.95 之前）的版本，MCC 0.12+ 也是基于它。
+  - Le Blanc 的补丁没有整个打上：它把 getlogin、putenv、setenv、utmp 例程和头文件移进了 MCC 自己的 libc 和 `/usr/include`，而且邮件里的副本 tab 被换成了空格，没法直接 patch。这里只借用了其中一处：0.12 的头文件里没有 `MAXPATHLEN`，他定义成 `_POSIX_PATH_MAX`（255），这里在编译参数里加 `-DMAXPATHLEN=255`。原包其余部分不改。
+  - 包里的 `main012.diff` 是给原版 0.12 内核 `init/main.c` 的补丁，让内核开机先执行 `/bin/init`，失败了再按原来的方式跑 `/etc/rc`。boot 盘不需要登录，所以内核没打这个补丁；以后硬盘系统要用 init 和 login 时再打。
+  - 当时还有别的选择，oldlinux `Linux-0.12/sources/sbin` 里有 qpl-init 和 mylogin3。poeigl 1.0 里也带过一个改过的 qpl-init，1.1 就去掉了。
 - **内核**：历史仓库 tag `0.12` 的原版源码，只改了 Makefile 的 `RAMDISK`、`ROOT_DEV`、`SWAP_DEV` 三行，以及键盘布局（原版默认芬兰布局，改成 `KBD_US`）。
 
 ### 生成软盘
@@ -129,7 +139,7 @@ Net Gems 1991 的完整光盘可以在 [discmaster](http://discmaster.textfiles.
 
 `-w` 指向光盘目录树，只要底下有 `MSDOS/COMPRESS/COMP430S.ZIP` 就行。单个文件可以直接从 archive.org 下载，不用下整张 ISO：`https://archive.org/download/CDROM_March92/CDROM_March92.cdr/MSDOS%2FCOMPRESS%2FCOMP430S.ZIP`。
 
-三张盘分别用了约 1238K、939K、1095K（每张可用 1421K）。
+三张盘分别用了约 1238K、1023K、1095K（每张可用 1421K）。
 
 ### 第 1 阶段：基础库和系统工具
 
@@ -158,7 +168,7 @@ umount /dev/fd1
   2. 再换上修过的 `fread.c` 重编。
   3. 装成 `/usr/local/lib/libc.a`，原来的 libc 备份成 `libc.a.gccbin`。
 
-### 第 2 阶段：常用工具、elvis、file
+### 第 2 阶段：常用工具、elvis、file、poeigl
 
 B 驱动器换成 `rt2.flp`：
 
@@ -171,6 +181,7 @@ sh /mnt/rt.sh misc --apply      # stty、uniq、update
 sh /mnt/rt.sh gawk --apply
 sh /mnt/rt.sh elvis --apply     # 编译时要用本阶段的 date
 sh /mnt/rt.sh file --apply
+sh /mnt/rt.sh poeigl --apply
 umount /dev/fd1
 ```
 
@@ -335,6 +346,7 @@ Host needs:
 | sh | the January 1992 original is lost | bash 1.10 + the Linux changes of bash-1.12.lx | best guess | Net Gems 1991 `gnu/bash-1.10.tar.Z`; `bash-1.10-linux.diff` here |
 | vi | elvis 1.4 | the same | same version, same three segment sizes | Net Gems 1991 `gnu/elvis-1.4.tar.Z` |
 | file | Ian Darwin file.c 1.14 | the same | same code | Net Gems 1991 `usenet/comp.sources.unix/volume13/v13i027`–`v13i028` |
+| init, getty, login, ... | none on the stock root; it runs `/etc/rc` and then sh | poeigl 1.2 | the 0.12-era release, also used by MCC 0.12+ | oldlinux `Linux-0.12/sources/sbin/poeigl-1.2.tar.Z` |
 | kernel | 0.12 | the same, configuration only | same version | history tag `0.12` |
 | `/etc/termcap`, `/etc/rc` | data files on the root | used as they are | same | `/etc/termcap` of the HD system (installed from the 0.12 root); rc written by mkrt.sh after the original |
 
@@ -392,6 +404,15 @@ Some build helpers have not been rebuilt from source yet. They are only used whi
     - the Makefile links with a hard-coded `cc`, now `$(CC)`; strtok and strchr are in libc, so they are dropped from the local sources, as the Makefile says;
     - the posting lost the newline after the first line of `magdir/xenix`.
   - 0.12's magic has a few extra entries: two for bash scripts, one for bison output, and a `#/etc/magic` header, probably added by whoever ported it. The magic here is built from `magdir/` only; those entries will be added on the HD system later.
+- **poeigl**: Peter Orbaek's (Aarhus University, Denmark) init/getty/login suite for Linux; the name is "poe" plus the initials of init, getty and login.
+  - Contents: simpleinit (his own, a System V-like init reading `/etc/inittab`), agetty (W. Z. Venema's getty from comp.sources.misc), login (BSD login, ported to HP-UX first by Michael Glad), UFC-crypt (Michael Glad's crypt(3)), plus who, last, write/wall, hostname, encrypt, users and mesg.
+  - Early releases, from the linux-activists announcements and the README in the package: 1.0 on 1992-02-15 (digest52, `poeigl.tar.Z`), 1.1 on 02-19/20 (digest59), 1.2 on 02-28/29 (digest76). 1.0 and 1.1 are lost. 1.2 is in both `Linux-0.12/sources/sbin` and `bin-src` of oldlinux, and the two copies are identical.
+  - Later releases are also in oldlinux `bin-src`; by the newest file in each: 1.6 (1992-08), 1.7 (1992-10), 1.9a (1993-01), 1.11 (1993-02), 1.16b (1993-04), 1.20 (1993-07), 1.21 (1993-10), 1.25 (1994-02), 1.27 (1994-05), 1.29 (1994-08), 1.32 (1995-02), 1.35 (1995-08), 1.39 (1995-10).
+  - Owen Le Blanc posted patches to 1.2 on 1992-03-02 (digest82, oldlinux `bin-src/poe-IGL.patch`); the next day (3 March) he said MCC 0.12+ includes poe-igl, most likely this patched 1.2.
+  - Why 1.2: it is the earliest surviving release, it belongs to the 0.12 period (before 0.95), and MCC 0.12+ was built on it.
+  - Le Blanc's patch is not applied as a whole: it moves getlogin, putenv, setenv, the utmp routines and the headers into MCC's own libc and `/usr/include`, and the mailed copy has its tabs turned into spaces, so it does not apply. Only one piece is borrowed: the 0.12 headers have no `MAXPATHLEN`, which he defines as `_POSIX_PATH_MAX` (255), so the build passes `-DMAXPATHLEN=255`. The rest of the package is unchanged.
+  - The package's `main012.diff` patches `init/main.c` of the original 0.12 kernel to run `/bin/init` first and fall back to `/etc/rc`. The boot floppy needs no logins, so its kernel does not get this patch; the HD system will need it once it uses init and login.
+  - Other choices at the time: qpl-init and mylogin3 are in oldlinux `Linux-0.12/sources/sbin`. poeigl 1.0 carried a hacked qpl-init too, dropped in 1.1.
 - **Kernel**: the stock source of history tag `0.12`. Only three Makefile lines (`RAMDISK`, `ROOT_DEV`, `SWAP_DEV`) and the keyboard layout (Finnish by default, now `KBD_US`) are changed.
 
 ### Building the floppies
@@ -404,7 +425,7 @@ Some build helpers have not been rebuilt from source yet. They are only used whi
 
 `-w` is any tree with `MSDOS/COMPRESS/COMP430S.ZIP` below it. A single file can be fetched from archive.org without the whole ISO: `https://archive.org/download/CDROM_March92/CDROM_March92.cdr/MSDOS%2FCOMPRESS%2FCOMP430S.ZIP`.
 
-The three floppies use about 1238K, 939K and 1095K (1421K usable each).
+The three floppies use about 1238K, 1023K and 1095K (1421K usable each).
 
 ### Phase 1: base and system tools
 
@@ -433,7 +454,7 @@ umount /dev/fd1
   2. rebuilds it with the fixed `fread.c`;
   3. installs it as `/usr/local/lib/libc.a`, with a backup in `libc.a.gccbin`.
 
-### Phase 2: everyday tools, elvis, file
+### Phase 2: everyday tools, elvis, file, poeigl
 
 With `rt2.flp` in drive B:
 
@@ -446,6 +467,7 @@ sh /mnt/rt.sh misc --apply      # stty, uniq, update
 sh /mnt/rt.sh gawk --apply
 sh /mnt/rt.sh elvis --apply     # uses this phase's date
 sh /mnt/rt.sh file --apply
+sh /mnt/rt.sh poeigl --apply
 umount /dev/fd1
 ```
 
