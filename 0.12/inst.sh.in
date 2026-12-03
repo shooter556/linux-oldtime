@@ -10,9 +10,13 @@ SWAP_CYL=16
 usage() {
   echo "usage: sh /tmp/inst part    -n|--dry-run|-a|--apply CYLINDERS HEADS SECTORS"
   echo "       sh /tmp/inst install -n|--dry-run|-a|--apply"
+  echo "       sh /tmp/inst build   -n|--dry-run|-a|--apply"
   echo "  part     wipe $HD, $SWAP swap ($SWAP_CYL cyl), $PART Minix, reboot; skip if already so"
   echo "  install  mkswap $SWAP, mkfs $PART, copy root floppy + packages onto it, kernel from the"
   echo "           boot floppy as /Image, ShoeLace on $PART and WiniBoot (default partition $PN) on $HD"
+  echo "  build    (booted from $PART) gcc tool links, libc-0.12 objects into libc.a, uname,"
+  echo "           poeigl 1.2 (init, agetty, login, ...),"
+  echo "           /etc/passwd with a root without password, /etc/profile"
   echo "  -n, --dry-run  print commands only;  -a, --apply  really run"
   exit 1
 }
@@ -126,6 +130,7 @@ install)
   run "./laceup $PART wini"
   run "./laceup -w $PN $HD"
   run "cd /"
+  run "cp $0 /mnt/tmp/inst"
   run "/mnt/bin/sync"
   run "cp /mnt/bin/umount /tmp/umount"
   run "chmod 755 /tmp/umount"
@@ -134,6 +139,33 @@ install)
   run "/tmp/sync"
   echo "done. power off, remove both floppies, boot."
   echo "WiniBoot: press $PN, or wait about 15s for the default partition $PN."
+  echo "then: sh /tmp/inst build --apply   (this script is copied there; no floppy needed)"
+  ;;
+build)
+  for p in as:gas ld:gld ar:gar cpp:cpp ar:ar ranlib:ranlib; do
+    set -- `echo $p | sed 's/:/ /'`
+    [ -f /usr/local/bin/$2 ] || run "ln -s /usr/local/lib/gcc-$1 /usr/local/bin/$2"
+  done
+  L=/usr/local/lib/libc.a
+  if [ "`/usr/local/lib/gcc-nm $L | grep -c ' T ___pwdread$'`" = 0 ]; then
+    run "cd /usr/src/libc-0.12; /usr/local/lib/gcc-ar r $L *.o; /usr/local/lib/gcc-ranlib $L"
+  fi
+  run "gcc -o /usr/bin/uname /usr/src/uname.c"
+  P=/usr/src/poe-IGL
+  # the 0.12 headers have no MAXPATHLEN; Le Blanc's MCC patch (1992-03-02) uses _POSIX_PATH_MAX
+  run "cd $P; make 'CFLAGS=-O -I. -DMAXPATHLEN=255'"
+  # poeigl's "make install", without strip (not installed) and with tty4/tty64 off (no such devices)
+  run "cp login init agetty /bin; chmod 744 /bin/init /bin/agetty; chmod u+s /bin/login"
+  run "cp who encrypt hostname last write users mesg /usr/bin; ln -s /usr/bin/write /usr/bin/wall"
+  run "sed -e 's/^tty4:/# &/' -e 's/^tty64:/# &/' inittab > /etc/inittab"
+  run "cp securetty issue motd /etc; touch /etc/utmp /etc/wtmp; ln -s /dev/tty1 /dev/console"
+  [ -f /etc/passwd ] || run "echo 'root::0:0:root:/:/bin/sh' > /etc/passwd"
+  [ -f /etc/group ] || run "echo 'root::0:root' > /etc/group"
+  # login sets PATH=/bin:/usr/bin:/etc for root; keep bash 1.12's default, which has /usr/local/bin
+  [ -f /etc/profile ] || run "echo 'PATH=:/usr/gnu/bin:/usr/local/bin:/usr/ucb:/bin:/usr/bin:/etc:/usr/etc; export PATH' > /etc/profile"
+  run "cd /; sync"
+  echo "done. init and login take over once the kernel runs /bin/init: kernel.flp applies"
+  echo "poeigl's main012.diff for that."
   ;;
 *) usage ;;
 esac

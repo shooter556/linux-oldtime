@@ -6,8 +6,8 @@ SRC=/usr/src/linux
 usage() {
   echo "usage: sh /tmp/kinst -n|--dry-run|-a|--apply"
   echo "  symlink gas/gld/gar/cpp to gcc-*, unpack stock source into $SRC,"
-  echo "  build /bin/sync from /usr/src/sync.c as a gcc test, /usr/bin/uname from"
-  echo "  /usr/src/uname.c (put there by install.flp)"
+  echo "  build /bin/sync from /usr/src/sync.c as a gcc test; for 0.12 with poeigl installed"
+  echo "  (install.flp build), apply its main012.diff so the kernel runs /bin/init"
   echo "  -n, --dry-run  print commands only;  -a, --apply  really run"
   exit 1
 }
@@ -33,9 +33,26 @@ done
 run "dd if=$FD bs=1024 skip=@PKG_O@ count=@PKG_N@ | compress -d | (cd /; tar xvf -)"
 run "gcc -o /bin/sync /usr/src/sync.c"
 run "/bin/sync"
-run "gcc -o /usr/bin/uname /usr/src/uname.c"
+# poeigl's main012.diff, done with sed (no patch here): run /bin/init, fall back to /etc/rc
+M=$SRC/init/main.c
+if [ -f /bin/init ] && [ "`grep -c /bin/init $M`" = 0 ]; then
+  echo "+ apply /usr/src/poe-IGL/main012.diff to $M"
+  if [ $DRY = 0 ]; then
+    sed -e 's|^static char \* argv_rc\[\] = { "/bin/sh", NULL };$|static char * argv_init[] = { "/bin/init", NULL };\
+static char * envp_init[] = { "HOME=/", NULL, NULL };\
+\
+&|' -e 's|^	envp_rc\[1\] = term;$|&\
+	envp_init[1] = term;|' -e 's|^	printf("Free mem: %d bytes\\n\\r",memory_end-main_memory_start);$|&\
+\
+	execve("/bin/init",argv_init,envp_init);\
+	/* if this fails, fall through to original stuff */\
+|' $M > /tmp/main.c
+    if [ "`grep -c envp_init /tmp/main.c`" = 3 ]; then mv /tmp/main.c $M
+    else rm -f /tmp/main.c; echo "main012.diff does not fit this main.c, left as it is"; fi
+  fi
+fi
 echo "next:"
-echo "  edit ROOT_DEV, SWAP_DEV, keyboard as mkkernel.sh printed (em or sed)"
+echo "  edit ROOT_DEV, SWAP_DEV, keyboard as mkkernel.sh printed (vi or sed)"
 echo "  cd $SRC; make"
 echo "  put a blank floppy into drive B, then: dd bs=8192 if=Image of=$FD"
 exit 0

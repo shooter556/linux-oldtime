@@ -46,7 +46,7 @@ tar --format=v7 --owner=0 --group=0 -cf "$W/pkg.tar" -C "$W" usr
 compress -c "$W/pkg.tar" > "$W/pkg.tar.Z"
 
 blocks() { echo $(( ($(stat -c%s "$1") + 1023) / 1024 )); }
-SCRIPT_N=2
+SCRIPT_N=3
 PKG_O=$SCRIPT_N PKG_N=$(blocks "$W/pkg.tar.Z")
 # TODO: split onto several floppies (like mkgcc20.sh) for 0.99.14 and later
 [ $((PKG_O + PKG_N)) -le 1440 ] || { echo "[ERROR] $TAG needs $((PKG_O + PKG_N)) blocks > 1440, one floppy is not enough" >&2; exit 1; }

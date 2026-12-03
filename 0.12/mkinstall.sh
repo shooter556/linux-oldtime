@@ -116,8 +116,22 @@ sed -i -e 's/^extern inline int strlen(/extern inline size_t strlen(/' \
     "$W/all/usr/include/string.h"
 [ "$(grep -c -E '^extern inline size_t strlen\(|memcpy\(.*size_t n\)|memcmp\(.*size_t count\)' "$W/all/usr/include/string.h")" = 3 ] || { echo "[ERROR] string.h prototypes not patched" >&2; exit 1; }
 tar xf "$SRC/kernel/0.1x/linux-0.12.tar" -C "$W/all/usr/include" --strip-components=2 linux-0.12/include/utime.h
+# poeigl needs these: sys/param.h (MAXHOSTNAMELEN) and sys/resource.h from the 0.12 kernel, memory.h as a stub
+tar xf "$SRC/kernel/0.1x/linux-0.12.tar" -C "$W/all/usr/include" --strip-components=2 \
+    linux-0.12/include/sys/param.h linux-0.12/include/sys/resource.h
+printf '#ifndef _MEMORY_H\n#define _MEMORY_H\n#include <string.h>\n#endif\n' > "$W/all/usr/include/memory.h"
+touch -d '1992-01-14 12:00' "$W/all/usr/include/memory.h"
 mkdir -p "$W/all/usr/src"
+# the installed libc.a (gccbin, 1991) lacks gethostname, sethostname, ttyname and initgroups, and its
+# getpwent.o/getgrent.o fill struct passwd/group in another layout than <pwd.h>/<grp.h> (getpwnam("root")
+# gives pw_passwd NULL); "inst build" adds these libc-0.12 objects to it, replacing those two
+mkdir "$W/all/usr/src/libc-0.12"
+gzip -dc "$SRC/libs/libc/libc-0.1x/libc-0.12.a.Z" > "$W/x/libc-0.12.a"
+(cd "$W/all/usr/src/libc-0.12" && ar x "$W/x/libc-0.12.a" gethostnam.o sethostnam.o ttyname.o initgroups.o setgroups.o \
+    getpwent.o getpwnam.o getpwuid.o pwdopen.o pwdread.o getgrent.o getgrnam.o getgrgid.o grpopen.o grpread.o)
 cp "$SRC/bin/uname.c" "$W/all/usr/src/uname.c"
+# poeigl 1.2 (Peter Orbaek, 1992-02-29): init, getty, login; built by "inst build"
+gzip -dc "$SRC/Linux-0.12/sources/sbin/poeigl-1.2.tar.Z" | tar xf - -C "$W/all/usr/src"
 # --sort=name: readdir order changes the compressed size by up to ~20 blocks from run to run
 tar --format=v7 --owner=0 --group=0 --sort=name -cf "$W/all.tar" -C "$W/all" bin etc shoelace usr
 
@@ -125,7 +139,7 @@ for f in fdisk sync mkfs mount tar; do compress -c "$W/bin/$f" > "$W/$f.Z"; done
 compress -c "$W/all.tar" > "$W/all.tar.Z"
 
 blocks() { echo $(( ($(stat -c%s "$1") + 1023) / 1024 )); }
-SCRIPT_N=5
+SCRIPT_N=7
 POS=$SCRIPT_N
 declare -A O N
 for f in compress:bin/compress fdisk:fdisk.Z sync:sync.Z mkfs:mkfs.Z mount:mount.Z tar:tar.Z pkg:all.tar.Z; do

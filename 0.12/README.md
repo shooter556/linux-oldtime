@@ -28,16 +28,18 @@
 
 两张盘都是 **raw** 盘（没有文件系统）。0.12 原版 root 盘上没有 mount、tar、mkfs，guest 里只能用 `dd skip=… count=…` 按 1K 块偏移取文件。盘的开头是 guest 脚本，脚本里已经写好了各段的偏移。
 
-`install.flp`（约 1430/1440 块）：
+`install.flp`（约 1390/1440 块）：
 
 - `compress`：原样存放，后面所有 `.Z` 都靠它解压
 - `fdisk`、`sync`、`mkfs`、`mount`、`tar`：各自压缩成 `.Z`
 - 一个 `.Z` 软件包，已按最终路径摆好：
   - `bin/{umount,mknod,sync}`：sync 是主机上手工拼的最小 a.out，只做 `sync`、`exit(0)` 两次系统调用（同 V6 的 `s2/sync.s`）
   - root 盘上没有的程序：make、egrep、kermit、expand、unexpand、split、tac、as86、ld86（编辑器用 root 盘上的 vi）
-  - `usr/src/uname.c`：oldlinux-files 的 `bin/uname.c`（Jeff Comstock，1992），装好后由 kinst 编译
+  - `usr/src/uname.c`：oldlinux-files 的 `bin/uname.c`（Jeff Comstock，1992），装好后由 `inst build` 编译
+  - `usr/src/poe-IGL`：poeigl 1.2（Peter Orbaek，1992-02-29，`Linux-0.12/sources/sbin/poeigl-1.2.tar.Z`）：init、agetty、login、who、last、write 等，装好后由 `inst build` 编译安装；来源和版本选择见 [rebuild-tools](rebuild-tools/)
   - gcc 1.40：`/usr/local/bin/gcc` 和 `/usr/local/lib/gcc-*`、crt0.o、libc.a、gnulib
-  - `/usr/include`
+  - `/usr/include`，另从 `kernel/0.1x/linux-0.12.tar` 补 `utime.h`、`sys/param.h`（`MAXHOSTNAMELEN`）、`sys/resource.h`，加一个只 include `string.h` 的 `memory.h`（poeigl 要用）
+  - `usr/src/libc-0.12`：从 `libs/libc/libc-0.1x/libc-0.12.a.Z` 取的 15 个 .o。gccbin 里 1991 年的 libc.a 没有 gethostname、sethostname、ttyname、initgroups；它的 `getpwent.o`、`getgrent.o`（含 getpwnam、getgrnam 等）填 `struct passwd`/`struct group` 的布局和 `<pwd.h>`、`<grp.h>` 不一样，`getpwnam("root")` 得到的 `pw_passwd` 是 NULL，login 因此不认空密码。`inst build` 用 `ar r` 把这些 .o 加进 `/usr/local/lib/libc.a`，同名的两个被替换；整个 libc-0.12.a 放不进 install.flp
   - ShoeLace（`bin-src/shoelace.tar.Z`，1992-01-17 的 Linux 版）：`/shoelace`、`/etc/{laceup,bootlace,winiboot,disktab}`，另有生成的 `/etc/config`（`boot /Image`）
 
 `kernel.flp`：用 `git archive` 从 Linux 历史仓库（[history.git](https://git.kernel.org/pub/scm/linux/kernel/git/history/history.git)，tag 形如 `0.12`、`0.95`）导出指定 tag 的原版源码，不做任何修改，解到 `/usr/src/linux`：
@@ -69,14 +71,14 @@
 guest 里（A = boot → root 盘，B = install.flp）：
 
 ```
-dd if=/dev/fd1 of=/tmp/inst bs=1024 count=5
+dd if=/dev/fd1 of=/tmp/inst bs=1024 count=7
 sh /tmp/inst part --apply 128 16 63     # 柱面 磁头 扇区；fdisk 由管道驱动，建 hd1 swap（16 柱面）、hd2 root
                                         # 已有分区会先全部删掉；已是目标布局则跳过，可重复执行
                                         # 结束时 sync，然后重启（0.12 只在开机时读分区表）
 sh /tmp/inst install --apply            # mkswap hd1、mkfs hd2、拷 root 盘、解软件包；中途提示时 B 换成 boot 盘
                                         # 把 boot 盘的内核拷到 hd2，在拷贝里写 SWAP_DEV（偏移 506）0x0301、
                                         # ROOT_DEV（偏移 508）0x0302，成为 /Image；boot 盘本身不改
-                                        # laceup 装 ShoeLace 和 WiniBoot，umount
+                                        # laceup 装 ShoeLace 和 WiniBoot，inst 脚本拷到硬盘的 /tmp/inst，umount
                                         # 结束时 sync，关机，取出两张软盘，从硬盘启动
 ```
 
@@ -84,13 +86,24 @@ sh /tmp/inst install --apply            # mkswap hd1、mkfs hd2、拷 root 盘�
 
 从硬盘启动：WiniBoot 显示分区表和 `Boot:`，按 `1`–`4` 立刻启动对应分区（不用回车），约 15 秒不按就启动默认分区；ShoeLace 读 `/etc/config`，载入 `/Image`。改了 `/etc/config` 不用重装；千万别对 `/dev/hd0` 跑不带 `-w` 的 laceup，会覆盖分区表。
 
+从硬盘启动后编译 uname 和 poeigl。`install` 已经把 inst 脚本拷到硬盘的 `/tmp/inst`，不用再读软盘：
+
+```
+sh /tmp/inst build --apply              # 补 ar/ranlib 链接；libc-0.12 的 .o 加进 libc.a；编 /usr/bin/uname；编 poeigl，装 /bin/{init,agetty,login}、
+                                        # /usr/bin/{who,last,write,wall,...}、/etc/{inittab,securetty,issue,motd}；
+                                        # 没有 /etc/passwd 就建一个 root 无密码的；/etc/profile 设回 bash 的默认 PATH
+```
+
+这时用的还是 boot 盘里的原版内核，它只跑 `/etc/rc` 和 sh，不认识 `/bin/init`。poeigl 自带的 `main012.diff` 把内核改成先 execve `/bin/init`、失败再回到原来的 `/etc/rc`，这一步由 kinst 做（见下）。编出新内核后，init 按 `/etc/inittab` 在 tty1–tty3 上起 agetty，用 root 登录（无密码）。poeigl 的 `inittab` 里 tty4、tty64 两行这里没有设备，已注释掉；login 给 root 设的 PATH 是 `/bin:/usr/bin:/etc`，没有 `/usr/local/bin`（gcc 在那里），所以由 `/etc/profile` 改回。
+
 每个子命令都可以先用 `--dry-run` 只打印命令。
 
 编译内核（从硬盘启动后，B = kernel.flp）：
 
 ```
-dd if=/dev/fd1 of=/tmp/kinst bs=1024 count=2
-sh /tmp/kinst --apply                   # gas/gld/gar/cpp 软链接、解源码、用 gcc 编 /bin/sync 测试 gcc，再编 /usr/bin/uname
+dd if=/dev/fd1 of=/tmp/kinst bs=1024 count=3
+sh /tmp/kinst --apply                   # gas/gld/gar/cpp 软链接、解源码、用 gcc 编 /bin/sync 测试 gcc，
+                                        # 有 /bin/init 时用 sed 打上 poeigl 的 main012.diff（0.12 没有 patch）
 cd /usr/src/linux; make
 dd bs=8192 if=Image of=/dev/fd1         # B 换一张空白盘
 ```
@@ -136,7 +149,7 @@ cp /usr/src/gcc/tools/float.h.ieee /usr/local/lib/gcc/i386-gas-sysv/2.0/include/
 
 ```
 cd /tmp
-dd if=/dev/fd1 bs=1024 skip=186 count=1240 | compress -d | tar xvf - usr/local/bin/gcc
+dd if=/dev/fd1 bs=1024 skip=188 count=1205 | compress -d | tar xvf - usr/local/bin/gcc
 mv /tmp/usr/local/bin/gcc /usr/local/bin/gcc-1.40; rm -rf /tmp/usr
 ```
 
@@ -145,14 +158,14 @@ mv /tmp/usr/local/bin/gcc /usr/local/bin/gcc-1.40; rm -rf /tmp/usr
 0.95 内核：源码用原版 0.95，和 0.12 一样用 `mkkernel.sh` 做源码盘（`git archive` 后重新打成 v7 tar，compress 后 dd 到软盘），只改 `ROOT_DEV=/dev/hd2` 和 `keyboard.S` 的 `KBD_US`，不要打开 `-fcombine-regs`。
 
 ```
-./mkkernel.sh -s /path/to/history -t 0.95 -o kernel095.flp     # 214 / 1440 块
+./mkkernel.sh -s /path/to/history -t 0.95 -o kernel095.flp     # 215 / 1440 块
 ```
 
-guest 里（B = kernel095.flp）。kinst 只解开源码，不编译内核；as 等链接已有就跳过，`/bin/sync`、`/usr/bin/uname` 会用 gcc 2.0 重编一遍：
+guest 里（B = kernel095.flp）。kinst 只解开源码，不编译内核；as 等链接已有就跳过，`/bin/sync` 会用 gcc 2.0 重编一遍；0.95 的 `init/main.c` 本来就先跑 `/bin/init`，main012.diff 不再打：
 
 ```
 mv /usr/src/linux /usr/src/linux-0.12   # kinst 不覆盖已有的 /usr/src/linux
-dd if=/dev/fd1 of=/tmp/kinst bs=1024 count=2
+dd if=/dev/fd1 of=/tmp/kinst bs=1024 count=3
 sh /tmp/kinst --apply
                                         # 用 vi 或 sed 改：Makefile 第 22 行 ROOT_DEV=/dev/hdb1 → /dev/hd2，
                                         # kernel/chr_drv/keyboard.S 第 22 行 KBD_FINNISH → KBD_US
@@ -211,16 +224,18 @@ Host requirements: bash, python3, gzip, tar, `compress` (ncompress); `mkgcc20.sh
 
 Both floppies are **raw** (no filesystem). The stock 0.12 root diskette has no mount, tar or mkfs, so files are pulled out in the guest with `dd skip=… count=…` at 1K-block offsets. Each floppy starts with the guest script, which already contains those offsets.
 
-`install.flp` (about 1430/1440 blocks):
+`install.flp` (about 1390/1440 blocks):
 
 - `compress`, stored plain; every `.Z` below is unpacked with it
 - `fdisk`, `sync`, `mkfs`, `mount`, `tar`, each compressed to `.Z`
 - one `.Z` package laid out at its final paths:
   - `bin/{umount,mknod,sync}`: sync is a minimal a.out built on the host that only makes the `sync` and `exit(0)` system calls (like V6 `s2/sync.s`)
   - programs missing from the root diskette: make, egrep, kermit, expand, unexpand, split, tac, as86, ld86 (the editor is vi from the root diskette)
-  - `usr/src/uname.c`: `bin/uname.c` from oldlinux-files (Jeff Comstock, 1992), compiled by kinst after the install
+  - `usr/src/uname.c`: `bin/uname.c` from oldlinux-files (Jeff Comstock, 1992), compiled by `inst build` after the install
+  - `usr/src/poe-IGL`: poeigl 1.2 (Peter Orbaek, 1992-02-29, `Linux-0.12/sources/sbin/poeigl-1.2.tar.Z`): init, agetty, login, who, last, write and more, built and installed by `inst build`; for the source and version choice see [rebuild-tools](rebuild-tools/)
   - gcc 1.40: `/usr/local/bin/gcc` and `/usr/local/lib/gcc-*`, crt0.o, libc.a, gnulib
-  - `/usr/include`
+  - `/usr/include`, plus `utime.h`, `sys/param.h` (`MAXHOSTNAMELEN`) and `sys/resource.h` from `kernel/0.1x/linux-0.12.tar`, and a `memory.h` that only includes `string.h` (poeigl needs them)
+  - `usr/src/libc-0.12`: 15 objects from `libs/libc/libc-0.1x/libc-0.12.a.Z`. The 1991 libc.a from gccbin has no gethostname, sethostname, ttyname or initgroups, and its `getpwent.o` and `getgrent.o` (which also hold getpwnam, getgrnam, ...) fill `struct passwd`/`struct group` in another layout than `<pwd.h>` and `<grp.h>`: `getpwnam("root")` returns a NULL `pw_passwd`, so login rejects an empty password. `inst build` adds the objects to `/usr/local/lib/libc.a` with `ar r`, replacing those two. The whole libc-0.12.a does not fit on install.flp
   - ShoeLace (`bin-src/shoelace.tar.Z`, the Linux build of 1992-01-17): `/shoelace`, `/etc/{laceup,bootlace,winiboot,disktab}`, plus a generated `/etc/config` (`boot /Image`)
 
 `kernel.flp`: the stock source of one tag, exported unmodified with `git archive` from the Linux history repo ([history.git](https://git.kernel.org/pub/scm/linux/kernel/git/history/history.git), tags such as `0.12`, `0.95`) and unpacked to `/usr/src/linux`:
@@ -252,14 +267,14 @@ You also need:
 In the guest (A = boot then root diskette, B = install.flp):
 
 ```
-dd if=/dev/fd1 of=/tmp/inst bs=1024 count=5
+dd if=/dev/fd1 of=/tmp/inst bs=1024 count=7
 sh /tmp/inst part --apply 128 16 63     # cylinders heads sectors; fdisk fed through a pipe, hd1 swap (16 cyl), hd2 root
                                         # wipes any existing partitions; skips if already laid out, so it can be rerun
                                         # syncs at the end, then reboot (0.12 reads the partition table only at boot)
 sh /tmp/inst install --apply            # mkswap hd1, mkfs hd2, copy the root diskette, unpack the package; at the prompt put the boot diskette into B
                                         # then copy its kernel to hd2 and write SWAP_DEV = 0x0301 at offset 506 and
                                         # ROOT_DEV = 0x0302 at 508 in the copy, which becomes /Image; the boot diskette is left untouched
-                                        # laceup installs ShoeLace and WiniBoot, umount
+                                        # laceup installs ShoeLace and WiniBoot, copies the inst script to /tmp/inst on the hard disk, umount
                                         # syncs at the end, then power off, remove both floppies, boot from the hard disk
 ```
 
@@ -267,13 +282,24 @@ The last steps of `install` are the same as on 0.95: `laceup /dev/hd2 wini` (boo
 
 Booting from the hard disk: WiniBoot shows the partition table and `Boot:`. `1`–`4` boots that partition at once (no Enter); after about 15 seconds it boots the default partition. ShoeLace reads `/etc/config` and loads `/Image`. Changing `/etc/config` needs no reinstall; never run laceup on `/dev/hd0` without `-w`, it overwrites the partition table.
 
+After booting from the hard disk, build uname and poeigl. `install` has already copied the inst script to `/tmp/inst` on the hard disk, so no floppy is needed:
+
+```
+sh /tmp/inst build --apply              # add the ar/ranlib links; add the libc-0.12 objects to libc.a; build /usr/bin/uname; build poeigl and install /bin/{init,agetty,login},
+                                        # /usr/bin/{who,last,write,wall,...}, /etc/{inittab,securetty,issue,motd};
+                                        # create /etc/passwd with a password-less root if missing; /etc/profile restores bash's default PATH
+```
+
+The kernel is still the stock one from the boot diskette, which only runs `/etc/rc` and sh and knows nothing of `/bin/init`. poeigl's own `main012.diff` makes the kernel execve `/bin/init` first and fall back to the old `/etc/rc`; kinst applies it (below). Once the new kernel runs, init starts agetty on tty1-tty3 from `/etc/inittab`; log in as root (no password). The tty4 and tty64 lines of poeigl's `inittab` have no device here and are commented out; login sets root's PATH to `/bin:/usr/bin:/etc`, without `/usr/local/bin` (where gcc is), so `/etc/profile` sets it back.
+
 Every sub-command accepts `--dry-run` to print the commands without running them.
 
 Rebuilding the kernel (booted from the hard disk, B = kernel.flp):
 
 ```
-dd if=/dev/fd1 of=/tmp/kinst bs=1024 count=2
-sh /tmp/kinst --apply                   # symlink gas/gld/gar/cpp, unpack the source, build /bin/sync to test gcc, then /usr/bin/uname
+dd if=/dev/fd1 of=/tmp/kinst bs=1024 count=3
+sh /tmp/kinst --apply                   # symlink gas/gld/gar/cpp, unpack the source, build /bin/sync to test gcc,
+                                        # if /bin/init exists apply poeigl's main012.diff with sed (0.12 has no patch)
 cd /usr/src/linux; make
 dd bs=8192 if=Image of=/dev/fd1         # with a blank floppy in B
 ```
@@ -319,7 +345,7 @@ Two gccs side by side: the drivers are `/usr/local/bin/gcc-1.40` and `gcc-2.0`; 
 
 ```
 cd /tmp
-dd if=/dev/fd1 bs=1024 skip=186 count=1240 | compress -d | tar xvf - usr/local/bin/gcc
+dd if=/dev/fd1 bs=1024 skip=188 count=1205 | compress -d | tar xvf - usr/local/bin/gcc
 mv /tmp/usr/local/bin/gcc /usr/local/bin/gcc-1.40; rm -rf /tmp/usr
 ```
 
@@ -328,14 +354,14 @@ Build `ftest.c` in `/tmp`: `i=24`, `3->3`, `atof: 0` (libc is soft-float and ret
 0.95 kernel: the stock 0.95 source on a floppy made by `mkkernel.sh`, as for 0.12 (`git archive`, repacked as a v7 tar, compressed and dd'd to a floppy), with only `ROOT_DEV=/dev/hd2` and `KBD_US` in `keyboard.S` changed. Do not enable `-fcombine-regs`.
 
 ```
-./mkkernel.sh -s /path/to/history -t 0.95 -o kernel095.flp     # 214 / 1440 blocks
+./mkkernel.sh -s /path/to/history -t 0.95 -o kernel095.flp     # 215 / 1440 blocks
 ```
 
-In the guest (B = kernel095.flp). kinst only unpacks the source and does not build the kernel; existing as/ld/... links are skipped, and `/bin/sync` and `/usr/bin/uname` are rebuilt with gcc 2.0:
+In the guest (B = kernel095.flp). kinst only unpacks the source and does not build the kernel; existing as/ld/... links are skipped and `/bin/sync` is rebuilt with gcc 2.0; 0.95's `init/main.c` already runs `/bin/init` first, so main012.diff is not applied:
 
 ```
 mv /usr/src/linux /usr/src/linux-0.12   # kinst does not overwrite an existing /usr/src/linux
-dd if=/dev/fd1 of=/tmp/kinst bs=1024 count=2
+dd if=/dev/fd1 of=/tmp/kinst bs=1024 count=3
 sh /tmp/kinst --apply
                                         # edit with vi or sed: Makefile line 22 ROOT_DEV=/dev/hdb1 -> /dev/hd2,
                                         # kernel/chr_drv/keyboard.S line 22 KBD_FINNISH -> KBD_US
