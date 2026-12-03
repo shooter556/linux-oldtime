@@ -34,7 +34,7 @@
 - `fdisk`、`sync`、`mkfs`、`mount`、`tar`：各自压缩成 `.Z`
 - 一个 `.Z` 软件包，已按最终路径摆好：
   - `bin/{umount,mknod,sync}`：sync 是主机上手工拼的最小 a.out，只做 `sync`、`exit(0)` 两次系统调用（同 V6 的 `s2/sync.s`）
-  - root 盘上没有的程序：make、egrep、kermit、em、dir、vdir、expand、unexpand、split、tac、as86、ld86
+  - root 盘上没有的程序：make、egrep、kermit、expand、unexpand、split、tac、as86、ld86（编辑器用 root 盘上的 vi）
   - `usr/src/uname.c`：oldlinux-files 的 `bin/uname.c`（Jeff Comstock，1992），装好后由 kinst 编译
   - gcc 1.40：`/usr/local/bin/gcc` 和 `/usr/local/lib/gcc-*`、crt0.o、libc.a、gnulib
   - `/usr/include`
@@ -43,7 +43,7 @@
 `kernel.flp`：用 `git archive` 从 Linux 历史仓库（[history.git](https://git.kernel.org/pub/scm/linux/kernel/git/history/history.git)，tag 形如 `0.12`、`0.95`）导出指定 tag 的原版源码，不做任何修改，解到 `/usr/src/linux`：
 
 - 外加一个 `sync.c`，kinst 用它测试 gcc 能否正常工作
-- `mkkernel.sh` 会打印该 tag 里 `ROOT_DEV`、`SWAP_DEV`、键盘布局所在的文件、行号和原值，在虚拟机里用 `em` 或 `sed` 手动改成 `ROOT_DEV=/dev/hd2`、`SWAP_DEV=/dev/hd1`、US 键盘
+- `mkkernel.sh` 会打印该 tag 里 `ROOT_DEV`、`SWAP_DEV`、键盘布局所在的文件、行号和原值，在虚拟机里用 `vi` 或 `sed` 手动改成 `ROOT_DEV=/dev/hd2`、`SWAP_DEV=/dev/hd1`、US 键盘
 - 只用一张软盘，0.99.14 及以后的版本放不下，会报错
 
 各程序的来源：
@@ -154,7 +154,7 @@ guest 里（B = kernel095.flp）。kinst 只解开源码，不编译内核；as 
 mv /usr/src/linux /usr/src/linux-0.12   # kinst 不覆盖已有的 /usr/src/linux
 dd if=/dev/fd1 of=/tmp/kinst bs=1024 count=2
 sh /tmp/kinst --apply
-                                        # 用 em 或 sed 改：Makefile 第 22 行 ROOT_DEV=/dev/hdb1 → /dev/hd2，
+                                        # 用 vi 或 sed 改：Makefile 第 22 行 ROOT_DEV=/dev/hdb1 → /dev/hd2，
                                         # kernel/chr_drv/keyboard.S 第 22 行 KBD_FINNISH → KBD_US
 cd /usr/src/linux; make
 dd bs=8192 if=Image of=/dev/fd1         # B 换一张空白盘
@@ -217,7 +217,7 @@ Both floppies are **raw** (no filesystem). The stock 0.12 root diskette has no m
 - `fdisk`, `sync`, `mkfs`, `mount`, `tar`, each compressed to `.Z`
 - one `.Z` package laid out at its final paths:
   - `bin/{umount,mknod,sync}`: sync is a minimal a.out built on the host that only makes the `sync` and `exit(0)` system calls (like V6 `s2/sync.s`)
-  - programs missing from the root diskette: make, egrep, kermit, em, dir, vdir, expand, unexpand, split, tac, as86, ld86
+  - programs missing from the root diskette: make, egrep, kermit, expand, unexpand, split, tac, as86, ld86 (the editor is vi from the root diskette)
   - `usr/src/uname.c`: `bin/uname.c` from oldlinux-files (Jeff Comstock, 1992), compiled by kinst after the install
   - gcc 1.40: `/usr/local/bin/gcc` and `/usr/local/lib/gcc-*`, crt0.o, libc.a, gnulib
   - `/usr/include`
@@ -226,7 +226,7 @@ Both floppies are **raw** (no filesystem). The stock 0.12 root diskette has no m
 `kernel.flp`: the stock source of one tag, exported unmodified with `git archive` from the Linux history repo ([history.git](https://git.kernel.org/pub/scm/linux/kernel/git/history/history.git), tags such as `0.12`, `0.95`) and unpacked to `/usr/src/linux`:
 
 - an added `sync.c`, which kinst compiles to check that gcc works
-- `mkkernel.sh` prints the file, line and stock value of `ROOT_DEV`, `SWAP_DEV` and the keyboard layout in that tag; change them by hand in the guest with `em` or `sed` to `ROOT_DEV=/dev/hd2`, `SWAP_DEV=/dev/hd1` and a US keyboard
+- `mkkernel.sh` prints the file, line and stock value of `ROOT_DEV`, `SWAP_DEV` and the keyboard layout in that tag; change them by hand in the guest with `vi` or `sed` to `ROOT_DEV=/dev/hd2`, `SWAP_DEV=/dev/hd1` and a US keyboard
 - one floppy only: 0.99.14 and later do not fit and are rejected
 
 Where the programs come from:
@@ -337,7 +337,7 @@ In the guest (B = kernel095.flp). kinst only unpacks the source and does not bui
 mv /usr/src/linux /usr/src/linux-0.12   # kinst does not overwrite an existing /usr/src/linux
 dd if=/dev/fd1 of=/tmp/kinst bs=1024 count=2
 sh /tmp/kinst --apply
-                                        # edit with em or sed: Makefile line 22 ROOT_DEV=/dev/hdb1 -> /dev/hd2,
+                                        # edit with vi or sed: Makefile line 22 ROOT_DEV=/dev/hdb1 -> /dev/hd2,
                                         # kernel/chr_drv/keyboard.S line 22 KBD_FINNISH -> KBD_US
 cd /usr/src/linux; make
 dd bs=8192 if=Image of=/dev/fd1         # with a blank floppy in B

@@ -95,7 +95,7 @@ open(sys.argv[1], "wb").write(hdr.ljust(1024, b"\0") + code.ljust(4096, b"\0"))
 ' "$W/bin/sync"
 cp "$W/bin/umount" "$W/bin/mknod" "$W/bin/sync" "$W/all/bin/"
 chmod 755 "$W/all/bin/"*
-for f in make egrep kermit em dir vdir expand unexpand split tac as86 ld86; do
+for f in make egrep kermit expand unexpand split tac as86 ld86; do
     cp -p "$W/x/usr/bin/$f" "$W/all/usr/bin/"
 done
 aoutstrip "$W/all/usr/bin/"*
